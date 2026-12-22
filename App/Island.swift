@@ -1,0 +1,261 @@
+// Ventana del notch: tamaño, ratón, apertura y cierre. También el Nox suelto en el escritorio.
+import AppKit
+import SwiftUI
+
+final class NotchPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
+/// Silueta que sale del borde superior: esquinas cóncavas arriba y redondeadas abajo.
+struct NotchShape: Shape {
+    var radius: CGFloat
+    var ear = Self.ear
+    static let ear: CGFloat = 10
+    var animatableData: AnimatablePair<CGFloat, CGFloat> { get { .init(radius, ear) } set { radius = newValue.first; ear = newValue.second } }
+    func path(in full: CGRect) -> Path {
+        // El rectángulo siempre deja sitio para las orejas; al esconderse, se encogen.
+        let e = max(0, min(ear, full.height / 2)), b = max(0, min(radius, full.height / 2)), r = full.insetBy(dx: Self.ear - e, dy: 0)
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.minY))
+        p.addQuadCurve(to: CGPoint(x: r.minX + e, y: r.minY + e), control: CGPoint(x: r.minX + e, y: r.minY))
+        p.addLine(to: CGPoint(x: r.minX + e, y: r.maxY - b))
+        p.addQuadCurve(to: CGPoint(x: r.minX + e + b, y: r.maxY), control: CGPoint(x: r.minX + e, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.maxX - e - b, y: r.maxY))
+        p.addQuadCurve(to: CGPoint(x: r.maxX - e, y: r.maxY - b), control: CGPoint(x: r.maxX - e, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.maxX - e, y: r.minY + e))
+        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY), control: CGPoint(x: r.maxX - e, y: r.minY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// El primer clic vale aunque el teclado lo tenga otra app.
+final class FirstClickHost<V: View>: NSHostingView<V> { override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true } }
+
+@MainActor
+final class Island {
+    static let shared = Island()
+    static let panelSize = CGSize(width: 720, height: 480)
+    let panel = NotchPanel(contentRect: CGRect(origin: .zero, size: panelSize), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    private var app: NoxApp { .shared }
+    private var screen: NSScreen?
+    private var outsideSince: Date?
+    private var hoverSince: Date?
+    private var releasedSince: Date?
+    private var timers: [Timer] = []
+    private var pet: NSPanel?
+
+    enum Stage { case hidden, closed, toast, dictation, open }
+    var stage: Stage {
+        if app.open { return .open }
+        if Dictation.shared.floating || Ear.shared.awake { return .dictation }
+        if app.toast != nil { return .toast }
+        return app.peek || (app.active && !covered) ? .closed : .hidden
+    }
+    /// Sin notch y con la barra de menús escondida (un vídeo a pantalla completa): no se pinta nada encima.
+    private var covered: Bool { guard !app.hasNotch, let s = screen else { return false }; return s.visibleFrame.maxY >= s.frame.maxY - 1 }
+    private var hoverBlocked = false
+    /// Tras cerrar, no vuelve a abrirse solo hasta que el cursor salga y vuelva a entrar.
+    func settle() { hoverBlocked = true }
+    static let openWidth: CGFloat = 640
+
+    var size: CGSize {
+        let n = app.notch
+        switch stage {
+        case .open:
+            let body: CGFloat
+            if app.dragging { body = 150 }
+            else if let ask = Agents.shared.asks.first { body = ask.height }
+            else { body = [.home: Morning.shared.open ? 318 : 172, .chat: 318, .agents: Memory.shared.open ? 360 : Agents.shared.watching == nil ? 270 : 340, .day: 316, .files: 226, .cave: Closet.shared.open ? 340 : 268, .music: 184, .voice: 300, .mail: 318, .github: 240][app.tab]! }
+            return CGSize(width: Self.openWidth, height: n.height + body + 8)
+        case .toast, .dictation: return CGSize(width: max(450, n.width + 90), height: n.height + 74)
+        case .closed: return CGSize(width: n.width + (app.peek ? 104 : 88), height: n.height + (app.peek ? 5 : 0))
+        // Justo detrás del notch; sin notch, sube y desaparece por el borde.
+        // Se mete bien adentro, para cruzar el borde con velocidad en vez de frenar justo en él.
+        case .hidden: return CGSize(width: n.width - 30, height: app.hasNotch ? n.height - 10 : 0)
+        }
+    }
+
+    func start() {
+        panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false
+        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 3)
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        panel.ignoresMouseEvents = true; panel.isMovable = false; panel.hidesOnDeactivate = false
+        panel.title = "Nox"
+        panel.contentView = FirstClickHost(rootView: IslandView())
+        place()
+        panel.orderFrontRegardless()
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { Island.shared.place() }
+        }
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+            if e.keyCode == 53, Island.shared.panel.isKeyWindow { NoxApp.shared.close(); return nil }
+            return e
+        }
+        // Un clic en cualquier otra parte cierra al momento, sin esperar a que el cursor se aleje.
+        NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { _ in
+            MainActor.assumeIsolated { let a = NoxApp.shared; if Island.shared.fakeMouse != nil { Island.shared.strayClicks += 1; return }; if a.open, !a.dragging, !a.listening, Agents.shared.asks.isEmpty, !(Agents.shared.pinned && a.tab == .agents) { a.close() } }
+        }
+        every(0.08) { Island.shared.tick() }
+        every(1) { NoxApp.shared.second() }
+        every(5) { NoxApp.shared.slow() }
+    }
+    /// La primera vez que se crea el campo del chat tarda: mejor al arrancar que en mitad de una animación.
+    func warm() {
+        let v = NSHostingView(rootView: ChatView().environment(\.colorScheme, .dark)); v.frame = CGRect(x: 0, y: 0, width: 624, height: 318)
+        let w = NSWindow(contentRect: v.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false; w.contentView = v; v.layoutSubtreeIfNeeded(); v.display()
+    }
+    private func every(_ s: Double, _ f: @escaping @MainActor () -> Void) {
+        let t = Timer(timeInterval: s, repeats: true) { _ in MainActor.assumeIsolated { f() } }
+        t.tolerance = s * 0.2
+        RunLoop.main.add(t, forMode: .common); timers.append(t)
+    }
+
+    func place() {
+        // La pantalla con notch; si no hay, la principal.
+        guard let s = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.screens.first else { return }
+        screen = s
+        if s.safeAreaInsets.top > 0, let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea {
+            app.hasNotch = true
+            app.notch = CGSize(width: r.minX - l.maxX, height: s.safeAreaInsets.top)
+        } else {
+            app.hasNotch = false
+            app.notch = CGSize(width: 180, height: max(24, s.frame.maxY - s.visibleFrame.maxY))
+        }
+        panel.setFrame(CGRect(x: s.frame.midX - Self.panelSize.width / 2, y: s.frame.maxY - Self.panelSize.height, width: Self.panelSize.width, height: Self.panelSize.height), display: true)
+    }
+
+    var rect: CGRect {
+        guard let s = screen else { return .zero }
+        // Un punto más arriba para que cuente el borde mismo de la pantalla.
+        // Escondido cuenta el notch entero, aunque la silueta esté más adentro.
+        let size = stage == .hidden ? CGSize(width: app.notch.width, height: app.hasNotch ? app.notch.height : 0) : self.size, h = max(3, size.height)
+        return CGRect(x: s.frame.midX - size.width / 2, y: s.frame.maxY - h, width: size.width, height: h + 1)
+    }
+
+    var fakeMouse: NSPoint?   // solo en pruebas, para que no dependan de dónde esté tu cursor
+    var strayClicks = 0       // clics tuyos durante una prueba: no cuentan
+    private func tick() {
+        let mouse = fakeMouse ?? NSEvent.mouseLocation, area = rect, inside = area.contains(mouse)
+        if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
+
+        let eye = pet.map { CGPoint(x: $0.frame.midX, y: $0.frame.midY) } ?? CGPoint(x: area.minX + 60, y: area.midY)
+        let dx = mouse.x - eye.x, dy = eye.y - mouse.y, d = max(1, hypot(dx, dy)), k = min(1, d / 160)
+        let look = CGSize(width: dx / d * k, height: dy / d * k)
+        // Escondido no hay nadie que mire: nada que redibujar.
+        if stage != .hidden || pet != nil, abs(look.width - app.look.width) + abs(look.height - app.look.height) > 0.02 { app.look = look }
+
+        if app.dragging {
+            if NSEvent.pressedMouseButtons == 0 {
+                if releasedSince == nil { releasedSince = Date() }
+                if Date().timeIntervalSince(releasedSince!) > 0.5 { app.dragging = false; releasedSince = nil }
+            } else { releasedSince = nil }
+        }
+        if inside {
+            outsideSince = nil
+            if !app.open {
+                if !app.peek { app.peek = true; hoverSince = Date(); mind(); if app.save.haptics { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) } }
+                if app.toast != nil { hoverSince = Date() }
+                // Abrir al pasar no se queda con el teclado: eso llega al hacer clic dentro.
+                if app.save.openOnHover, !hoverBlocked, app.toast == nil, !Dictation.shared.floating, let h = hoverSince, Date().timeIntervalSince(h) > 0.35 { app.show(app.tab, focus: false) }
+            }
+        } else {
+            hoverSince = nil; hoverBlocked = false
+            if app.peek { app.peek = false }
+            if app.open, !sticky {
+                if outsideSince == nil { outsideSince = Date() }
+                if Date().timeIntervalSince(outsideSince!) > 0.45 { app.close(); outsideSince = nil }
+            } else { outsideSince = nil }
+        }
+    }
+    private var sticky: Bool {
+        app.dragging || !Agents.shared.asks.isEmpty || app.listening || app.game != nil
+            || (app.tab == .agents && (Agents.shared.pinned || Agents.shared.writing || (NewTask.shared.open && !(NewTask.shared.draft.isEmpty && NewTask.shared.files.isEmpty)))) || (app.tab == .voice && (Recorder.shared.on || Recorder.shared.busy)) || (app.tab == .mail && !Mailbox.shared.working.isEmpty)
+            || (app.tab == .day && !Day.shared.draft.isEmpty)
+            || (app.tab == .home && Morning.shared.telling) || (app.tab == .agents && Memory.shared.open && !Memory.shared.query.isEmpty) || (app.tab == .voice && !(WordBook.shared.say + WordBook.shared.write).isEmpty)
+            || Ear.shared.holding
+            || (app.tab == .chat && (Chat.shared.busy || !Chat.shared.draft.isEmpty || !Chat.shared.files.isEmpty))
+    }
+
+    func focus() { panel.makeKeyAndOrderFront(nil) }
+    var fullScreenOverride: Bool?   // solo en pruebas
+    private(set) var fullScreenWhy = String()   // para las pruebas: en qué se ha basado
+    /// ¿Lo de delante ocupa la pantalla entera (un juego, un vídeo, una app a pantalla completa)?
+    /// Muchos juegos se esconden y dejan la pantalla en negro cuando pierden el teclado: ahí Nox no se lo queda sin que se lo pidas.
+    var overFullScreen: Bool {
+        if let f = fullScreenOverride { return f }
+        guard let s = screen, let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return false }
+        // Con el permiso de Accesibilidad, macOS lo dice tal cual. Si la app no contesta enseguida, no se espera.
+        if AXIsProcessTrusted(), ProcessInfo.processInfo.environment["NOX_SIN_AX"] == nil {
+            let a = AXUIElementCreateApplication(front.processIdentifier); AXUIElementSetMessagingTimeout(a, 0.15)
+            var w: CFTypeRef?, full: CFTypeRef?
+            let e1 = AXUIElementCopyAttributeValue(a, kAXFocusedWindowAttribute as CFString, &w)
+            let e2 = w.flatMap { CFGetTypeID($0) == AXUIElementGetTypeID() ? AXUIElementCopyAttributeValue($0 as! AXUIElement, "AXFullScreen" as CFString, &full) : nil }
+            fullScreenWhy = "accesibilidad \(e1.rawValue)/\(e2?.rawValue ?? -1)"
+            if e2 == .success, (full as? NSNumber)?.boolValue == true { return true }
+        }
+        // Sin él, por las ventanas que hay en esta pantalla (solo su dueño, su capa y su marco).
+        if !AXIsProcessTrusted() || ProcessInfo.processInfo.environment["NOX_SIN_AX"] != nil { fullScreenWhy = "" }
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return false }
+        let id = (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? CGMainDisplayID(), whole = CGDisplayBounds(id)
+        var covers = false, wide = false, desktop = false
+        for w in list {
+            guard let d = w[kCGWindowBounds as String] as? NSDictionary, let b = CGRect(dictionaryRepresentation: d), b.intersects(whole) else { continue }
+            if (w[kCGWindowLayer as String] as? Int) == Int(CGWindowLevelForKey(.desktopIconWindow)) { desktop = true }
+            guard (w[kCGWindowOwnerPID as String] as? Int).map({ pid_t($0) }) == front.processIdentifier, b.width >= whole.width - 1 else { continue }
+            if b.height >= whole.height - 1 { covers = true } else if b.height >= whole.height - s.safeAreaInsets.top - 1 { wide = true }
+        }
+        // Un juego que lo tapa todo, barra de menús incluida; o la pantalla completa de macOS, donde detrás ya no queda escritorio.
+        fullScreenWhy += " ventanas: tapa todo \(covers), ancha \(wide), escritorio detrás \(desktop)"
+        return covers || (wide && !desktop)
+    }
+    /// Sobre algo a pantalla completa, pulsar un botón de Nox no le quita el teclado a lo de debajo; escribir en un campo, sí.
+    func mind() { let o = overFullScreen; if panel.becomesKeyOnlyIfNeeded != o { panel.becomesKeyOnlyIfNeeded = o } }
+    func unfocus() {
+        guard panel.isKeyWindow else { return }
+        // Devuelve el teclado a la app que estabas usando, sin tocar la ventana: quitarla y ponerla cortaba la animación de cierre.
+        if let other = NSApp.windows.first(where: { $0 !== panel && $0.isVisible && $0.canBecomeMain }) { other.makeKey() } else { NSApp.deactivate() }
+    }
+
+    // MARK: Escritorio
+
+    func toggleDesktop() {
+        if let p = pet {
+            app.save.desktopX = p.frame.minX; app.save.desktopY = p.frame.minY
+            p.orderOut(nil); pet = nil; app.onDesktop = false
+            return
+        }
+        guard let s = screen else { return }
+        var origin = CGPoint(x: app.save.desktopX ?? s.visibleFrame.maxX - 190, y: app.save.desktopY ?? s.visibleFrame.minY + 60)
+        if !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(CGRect(origin: origin, size: CGSize(width: 150, height: 150))) }) {
+            origin = CGPoint(x: s.visibleFrame.maxX - 190, y: s.visibleFrame.minY + 60)
+        }
+        let p = NSPanel(contentRect: CGRect(origin: origin, size: CGSize(width: 150, height: 150)), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = false; p.level = .floating
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; p.hidesOnDeactivate = false
+        p.contentView = DesktopHost(rootView: NoxView(fps: 60).padding(14))
+        p.orderFrontRegardless()
+        pet = p; app.onDesktop = true; app.close(); app.feel(.happy)
+    }
+}
+
+/// Arrastrar lo mueve, un clic lo acaricia y dos clics lo devuelven al notch.
+final class DesktopHost<V: View>: NSHostingView<V> {
+    private var grab: NSPoint?
+    private var moved = false
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+    override func mouseDown(with e: NSEvent) { grab = e.locationInWindow; moved = false }
+    override func mouseDragged(with e: NSEvent) {
+        guard let grab, let window else { return }
+        moved = true
+        let m = NSEvent.mouseLocation
+        window.setFrameOrigin(CGPoint(x: m.x - grab.x, y: m.y - grab.y))
+    }
+    override func mouseUp(with e: NSEvent) {
+        if moved { if let window { NoxApp.shared.save.desktopX = window.frame.minX; NoxApp.shared.save.desktopY = window.frame.minY }; return }
+        if e.clickCount >= 2 { Island.shared.toggleDesktop() } else { NoxApp.shared.poke() }
+    }
+}
