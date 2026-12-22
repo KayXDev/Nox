@@ -3,12 +3,17 @@ import AppKit
 
 struct TermPlace: Equatable {
     var app = "", tty = "", dir = ""
+    /// La sesión dentro de la app de Claude, si corre ahí.
+    var host = ""
     init() {}
     init(_ o: [String: Any]) {
         app = o["app"] as? String ?? ""; dir = o["dir"] as? String ?? ""
         // El nombre de la terminal acaba dentro de un guion de AppleScript: solo se acepta con su forma exacta.
         let t = o["tty"] as? String ?? ""
         if t.range(of: #"^ttys[0-9]{1,6}$"#, options: .regularExpression) != nil { tty = "/dev/" + t }
+        // Acaba dentro de un enlace: igual, solo con su forma exacta.
+        let h = o["host"] as? String ?? ""
+        if h.range(of: #"^local_[A-Za-z0-9-]{1,64}$"#, options: .regularExpression) != nil { host = h }
     }
     @MainActor var name: String {
         guard let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) else { return "la terminal" }
@@ -59,7 +64,22 @@ enum Jump {
         return "no"
         """ }
 
+    static let claudeApp = "com.anthropic.claudefordesktop"
+    /// El enlace que abre una sesión concreta en la app de Claude: trae su ventana, o la abre en la principal.
+    static func link(_ p: TermPlace) -> URL? {
+        p.app == claudeApp && !p.host.isEmpty ? URL(string: "claude://code/continue?session=\(p.host)") : nil
+    }
+
     static func go(_ p: TermPlace, done: (@MainActor @Sendable (Bool) -> Void)? = nil) {
+        // En la app de Claude no basta con traerla delante: puede tener varias ventanas y muchas sesiones.
+        if let u = link(p), let a = NSWorkspace.shared.urlForApplication(withBundleIdentifier: claudeApp) {
+            let c = NSWorkspace.OpenConfiguration(); c.activates = true
+            NSWorkspace.shared.open([u], withApplicationAt: a, configuration: c) { _, e in
+                let ok = e == nil
+                Task { @MainActor in if !ok { front(claudeApp) }; done?(ok) }
+            }
+            return
+        }
         if !p.tty.isEmpty, p.app == "com.apple.Terminal" || p.app == "com.googlecode.iterm2" {
             let app = p.app, name = p.name
             Script.run(app == "com.apple.Terminal" ? terminal(p.tty) : iterm(p.tty)) { r in

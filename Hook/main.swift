@@ -44,7 +44,8 @@ func place() -> [String: Any] {
         pid = k.kp_eproc.e_ppid
     }
     if app.isEmpty || app == "com.anthropic.claude-code" { app = env["__CFBundleIdentifier"] ?? app }
-    return ["tty": tty, "app": app, "dir": env["CLAUDE_PROJECT_DIR"] ?? event["cwd"] as? String ?? ""]
+    // La app de Claude dice a sus sesiones cuál son: con eso se puede volver a la ventana exacta.
+    return ["tty": tty, "app": app, "dir": env["CLAUDE_PROJECT_DIR"] ?? event["cwd"] as? String ?? "", "host": env["CLAUDE_CODE_HOST_SESSION_ID"] ?? ""]
 }
 event["nox_term"] = place()
 event["nox_agent"] = agent

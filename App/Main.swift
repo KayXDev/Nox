@@ -11,6 +11,11 @@ enum Main {
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--icon"), i + 1 < args.count { Dev.icon(args[i + 1]); return }
         if let i = args.firstIndex(of: "--outfits"), i + 1 < args.count { Dev.outfits(args[i + 1]); return }
+        // Prueba el salto de verdad: --ir <app> <sesión de la app de Claude>.
+        if let i = args.firstIndex(of: "--ir"), i + 2 < args.count {
+            Jump.go(TermPlace(["app": args[i + 1], "host": args[i + 2]])) { print($0 ? "enlace abierto" : "sin enlace: solo la app delante"); exit(0) }
+            RunLoop.main.run(until: Date().addingTimeInterval(4)); print("no llevó a una sesión concreta"); return
+        }
         if args.contains("--selftest") { Dev.selftest(); return }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
@@ -371,6 +376,9 @@ enum Dev {
         check("texto para WhatsApp", Commands.whatsapp("1 + 1 & más")?.absoluteString == "whatsapp://send?text=1%20%2B%201%20%26%20m%C3%A1s")
         let gh = #"{"data":{"viewer":{"pullRequests":{"nodes":[{"id":"a","title":"T","url":"https://github.com/x/y/pull/1","isDraft":false,"reviewDecision":null,"author":{"login":"x"},"repository":{"nameWithOwner":"x/y"},"commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"FAILURE"}}}]}}]}},"search":{"nodes":[{},{"id":"b","title":"U","url":"https://github.com/x/y/pull/2","isDraft":true,"repository":{"nameWithOwner":"x/y"},"commits":{"nodes":[{"commit":{"statusCheckRollup":null}}]}}]}}}"#
         let pulls = GitHub.parse(Data(gh.utf8)); check("lee las pull requests", pulls?.mine.first?.checks == "FAILURE" && pulls?.review.map(\.id) == ["b"] && pulls?.review.first?.checks == "")
+        let inApp = TermPlace(["app": Jump.claudeApp, "host": "local_09f5-ab12"])
+        check("en la app de Claude va a la sesión exacta", Jump.link(inApp)?.absoluteString == "claude://code/continue?session=local_09f5-ab12" && Jump.link(TermPlace(["app": "com.apple.Terminal", "host": "local_1"])) == nil && Jump.link(TermPlace(["app": Jump.claudeApp])) == nil)
+        check("solo acepta sesiones de la app con su forma exacta", ["local_1&q=x", "local_", "otra", "local_a b", "local_a/../b"].allSatisfy { TermPlace(["app": Jump.claudeApp, "host": $0]).host.isEmpty })
         check("solo acepta terminales con su forma exacta", TermPlace(["tty": "ttys003"]).tty == "/dev/ttys003" && ["ttys1\" to quit", "ttys1\n", "../x", "console"].allSatisfy { TermPlace(["tty": $0]).tty.isEmpty })
         // Atajos
         func combo(_ code: Int, _ m: Int) -> Combo { Combo(code: UInt32(code), mods: UInt32(m)) }
@@ -562,6 +570,7 @@ enum Dev {
             ("al guardarse llega el parche con números", #"{"session_id":"s1","cwd":"/tmp/tienda","hook_event_name":"PostToolUse","tool_name":"Edit","tool_use_id":"t1","tool_input":{"file_path":"/a/iva.ts","old_string":"a\nb","new_string":"a\nc\nd"},"tool_response":{"filePath":"/a/iva.ts","originalFile":"secreto","structuredPatch":[{"oldStart":7,"oldLines":2,"newStart":7,"newLines":3,"lines":[" a","-b","+c","+d"]}]}}"#, nil, { _ in let s = agents.sessions.first { $0.id == "s1" }; return s?.changes.count == 1 && s?.changes[0].state == .done && s?.changes[0].lines.first?.number == 7 && s?.plus == 2 && s?.minus == 1 && agents.tally?.plus == 2 }),
             ("anuncia otra edición", #"{"session_id":"s1","cwd":"/tmp/tienda","hook_event_name":"PreToolUse","tool_name":"Write","tool_use_id":"t2","tool_input":{"file_path":"/a/nuevo.ts","content":"uno\n"}}"#, nil, { _ in agents.watching?.change.name == "nuevo.ts" }),
             ("si falla, lo dice y no suma", #"{"session_id":"s1","cwd":"/tmp/tienda","hook_event_name":"PostToolUseFailure","tool_name":"Write","tool_use_id":"t2","tool_input":{"file_path":"/a/nuevo.ts","content":"uno\n"}}"#, nil, { _ in agents.watching?.change.state == .failed && agents.sessions.first { $0.id == "s1" }?.plus == 2 }),
+            ("sabe en qué sesión de la app de Claude corre", #"{"session_id":"s1","cwd":"/tmp/tienda","hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"/a/c.ts"}}"#, nil, { _ in agents.sessions.first { $0.id == "s1" }?.place.host == (ProcessInfo.processInfo.environment["CLAUDE_CODE_HOST_SESSION_ID"] ?? "") }),
             ("permitir", perm, "allow", { $0.contains("\"allow\"") && !$0.contains("updatedPermissions") }),
             ("permitir siempre guarda la regla", perm, "always", { $0.contains("\"allow\"") && $0.contains("ls:*") }),
             ("denegar", perm, "deny", { $0.contains("\"deny\"") }),
