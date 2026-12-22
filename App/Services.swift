@@ -84,6 +84,12 @@ final class Mailbox: ObservableObject {
     static let draftCode = "const o=find(argv[0]);const m=M.OutgoingMessage({subject:argv[1],content:argv[2],visible:true});M.outgoingMessages.push(m);m.toRecipients.push(M.Recipient({address:M.extractAddressFrom(o.sender())}));M.activate();"
 
     func connect() { NoxApp.shared.save.mail = true; refresh() }
+    private var checked = Date.distantPast
+    /// Al abrir el inicio, para el contador de sin leer: como mucho cada diez minutos, y solo si Mail ya está abierto (Nox no lo abre por su cuenta).
+    func tick() {
+        guard NoxApp.shared.save.mail, Date().timeIntervalSince(checked) > 600, !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.mail").isEmpty else { return }
+        checked = Date(); refresh()
+    }
     func refresh() {
         Task { await reload() }
     }

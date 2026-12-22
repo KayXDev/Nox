@@ -235,7 +235,14 @@ enum Dev {
                 app.save.github = true
             }),
             ("04-agente-trabajando", { app.tab = .home }), ("04b-agente",  { agents.sessions = [session] }),
-            ("05-agentes", { app.tab = .agents }),
+            ("04c-inicio-te-necesita", {
+                var w = session; w.state = .waiting; w.steps.append(Step(icon: "questionmark.circle", text: "Pregunta si quieres añadir también el envío gratis a partir de 50 € en el carrito")); agents.sessions = [w]
+                Day.shared.events = [DayEvent(id: "p", title: "Reunión de diseño", start: Date().addingTimeInterval(8 * 60), end: Date().addingTimeInterval(38 * 60), allDay: false, link: URL(string: "https://meet.google.com/x"), color: hex(0x4D8BFF))]
+                CodexPlan.shared.usage = .init(windows: [.init(used: 34, minutes: 43200, resets: nil)], plan: "go"); mac.charging = true
+            }),
+            ("04d-inicio-con-musica", { song(true) }),
+            ("04e-inicio-terminado", { song(false); var d = session; d.state = .done; d.updated = Date(); agents.sessions = [d] }),
+            ("05-agentes", { Day.shared.events = []; CodexPlan.shared.usage = nil; mac.charging = false; agents.sessions = [session]; app.tab = .agents }),
             ("05e-responder", {
                 var a = session; a.state = .done; a.live = true; a.last = "He cambiado el IVA y las 14 pruebas pasan."; var b = AgentSession(id: "b", agent: "Claude Code", project: "blog", cwd: "/x", state: .working); b.live = true; b.steps = [Step(icon: "doc.text", text: "Lee index.md")]
                 SettingsModel.shared.replies = true; SettingsModel.shared.hooked = ["claude"]; agents.sessions = [a, b]; agents.attach("a", Link(open("/dev/null", O_RDWR)), since: 1); agents.replying = "a"; agents.drafts["a"] = "Ahora añade el envío gratis"
@@ -446,6 +453,14 @@ enum Dev {
         let bk = Book(["Hola": "Hello", "%@: terminado": "%@: done", "Lee %@": "Read %@", "%@ de %@ correos": "%2$@ emails, %1$@ shown", "Bandera %@": "Flag: %@", "roja": "red", "%@ %@": "%2$@ %1$@", "100 %% de %@": "100 %% of %@", "Aviso: %@": "Notice: %@"])
         check("idiomas: textos fijos, con huecos, con huecos cambiados de sitio y unos dentro de otros", bk.say("Hola") == "Hello" && bk.say("tienda: terminado") == "tienda: done" && bk.say("Lee a.ts") == "Read a.ts" && bk.say("3 de 30 correos") == "30 emails, 3 shown" && bk.say("Bandera roja") == "Flag: red" && bk.say("100 % de batería") == "100 % of batería" && bk.say("Aviso: Lee b.ts") == "Notice: Read b.ts")
         if CommandLine.arguments.contains("--idiomasver") { print(["Hola", "tienda: terminado", "Lee a.ts", "3 de 30 correos", "Bandera roja", "100 % de batería", "Aviso: Lee b.ts"].map { "\($0) -> \(bk.say($0) ?? "nada")" }.joined(separator: "\n")) }
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        check("inicio: lo que falta para lo siguiente", HomeView.until(t0.addingTimeInterval(-5), now: t0) == "ahora" && HomeView.until(t0.addingTimeInterval(11 * 60 + 20), now: t0) == "en 12 min" && HomeView.until(t0.addingTimeInterval(7200), now: t0) == "en 2 h" && HomeView.until(t0.addingTimeInterval(7500), now: t0) == "en 2 h 5 min")
+        let ev0 = DayEvent(id: "e", title: "Cita", start: t0.addingTimeInterval(3600), end: t0.addingTimeInterval(7200), allDay: false, link: nil, color: .red)
+        check("inicio: lo siguiente es lo que llegue antes, cita o recordatorio", HomeView.next(event: ev0, reminder: Reminder(text: "Pan", date: t0.addingTimeInterval(600)))?.title == "Pan" && HomeView.next(event: ev0, reminder: Reminder(text: "Pan", date: t0.addingTimeInterval(9000)))?.title == "Cita" && HomeView.next(event: ev0, reminder: nil)?.bell == false && HomeView.next(event: nil, reminder: nil) == nil)
+        var w1 = AgentSession(id: "w1", agent: "Claude Code", project: "a", cwd: "/a", state: .working), w2 = AgentSession(id: "w2", agent: "Codex", project: "b", cwd: "/b", state: .waiting), w3 = AgentSession(id: "w3", agent: "Codex", project: "c", cwd: "/c", state: .done)
+        w3.updated = t0.addingTimeInterval(-30); w1.updated = t0; w2.updated = t0
+        var w4 = w3; w4.updated = t0.addingTimeInterval(-600)
+        check("inicio: manda la sesión que te espera, luego la que trabaja y luego la recién terminada", HomeView.lead([w1, w2, w3], now: t0)?.id == "w2" && HomeView.lead([w3, w1], now: t0)?.id == "w1" && HomeView.lead([w3], now: t0)?.id == "w3" && HomeView.lead([w4], now: t0) == nil)
         check("idiomas: lo que no es de la interfaz se queda como está", bk.say("Hola a todos") == nil && bk.say("uno dos") == nil && bk.say(String(repeating: "x", count: 500) + ": terminado") == nil && Book.fill("%@ y %@", ["a"]) == "a y " && Book.fill("%3$@", ["a"]) == "")
         let vs = VoiceStats(words: 1200, seconds: 480, streak: 4)
         check("cuenta lo dictado", vs.pace == 150 && vs.saved == 22 && vs.line.contains("150 por minuto") && vs.line.contains("22 min ahorrados") && vs.line.contains("4 días seguidos") && VoiceStats(words: 1, seconds: 2, streak: 1).line == "1 palabra dictada · 30 por minuto")

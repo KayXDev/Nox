@@ -60,9 +60,10 @@ struct IconButton: View {
 
 struct Meter: View {
     let label: String, value: Double, color: Color
+    var bolt = false        // enchufado: un rayo junto al nombre, que no se corta como «Cargando»
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 2) { Text(L(label)); Spacer(minLength: 0); Text("\(Int(value * 100)) %").monospacedDigit().contentTransition(.numericText(value: value)) }.font(.system(size: 11)).lineLimit(1).foregroundStyle(soft)
+            HStack(spacing: 2) { Text(L(label)); if bolt { Image(systemName: "bolt.fill").font(.system(size: 8)).foregroundStyle(color).accessibilityLabel(L("Cargando")) }; Spacer(minLength: 0); Text("\(Int(value * 100)) %").monospacedDigit().contentTransition(.numericText(value: value)) }.font(.system(size: 11)).lineLimit(1).foregroundStyle(soft)
             GeometryReader { g in
                 Capsule().fill(raised).overlay(alignment: .leading) { Capsule().fill(color).frame(width: max(5, g.size.width * min(1, value))) }
             }.frame(height: 5)
@@ -232,33 +233,71 @@ struct HomeView: View {
     @ObservedObject var mac = MacInfo.shared
     @ObservedObject var music = Music.shared
     @ObservedObject var day = Day.shared
+    @ObservedObject var mail = Mailbox.shared
+    @ObservedObject var hub = GitHub.shared
+    @ObservedObject var codex = CodexPlan.shared
+
+    /// La sesión que más importa ahora: la que te espera, la que trabaja o la que acaba de terminar.
+    static func lead(_ all: [AgentSession], now: Date) -> AgentSession? {
+        all.first { $0.state == .waiting } ?? all.first { $0.state == .working || $0.state == .thinking }
+            ?? all.first { ($0.state == .done || $0.state == .error) && now.timeIntervalSince($0.updated) < 120 }
+    }
+    /// «en 12 min», «en 2 h 5 min»; a más de un día, la fecha.
+    static func until(_ d: Date, now: Date) -> String {
+        let m = Int((d.timeIntervalSince(now) / 60).rounded(.up))
+        if m <= 0 { return L("ahora") }
+        if m < 60 { return L("en \(m) min") }
+        if m < 1440 { return m % 60 == 0 ? L("en \(m / 60) h") : L("en \(m / 60) h \(m % 60) min") }
+        return Day.when(d)
+    }
+    struct Next: Equatable { var title: String, date: Date, color: Color, bell: Bool, link: URL? }
+    /// Lo siguiente del día: la cita o el recordatorio que llegue antes.
+    static func next(event: DayEvent?, reminder: Reminder?) -> Next? {
+        let e = event.map { Next(title: $0.title, date: $0.start, color: $0.color, bell: false, link: $0.link) }
+        let r = reminder.map { Next(title: $0.text, date: $0.date, color: hex(0xFFD27A), bell: true, link: nil) }
+        guard let e else { return r }
+        guard let r else { return e }
+        return r.date < e.date ? r : e
+    }
+    private var next: Next? { Self.next(event: day.next, reminder: app.save.reminders.first) }
+    private var amber: Color { hex(0xFFB02E) }
+
     var body: some View {
+        let lead = app.save.focusEnd == nil ? Self.lead(agents.shown, now: app.now) : nil
         HStack(spacing: 8) {
-            Card {
+            // El color de la tarjeta dice cómo va el agente; sin agentes, un toque del color de Nox.
+            Card(glow: lead.map { $0.color.opacity($0.state == .waiting ? 0.95 : 0.6) } ?? Skin.find(app.save.skin).mid.opacity(0.45)) {
                 HStack(spacing: 12) {
                     if let end = app.save.focusEnd { Hunting(end: end) }
                     else {
                         Button { app.poke() } label: { Hero(width: 104, height: 95) }.buttonStyle(Press()).help("Acaricia a \(app.save.name), o arrástralo hasta una ventana para pasársela al chat")
                             .simultaneousGesture(DragGesture(minimumDistance: 16).onChanged { _ in Carry.shared.begin() })
                         VStack(alignment: .leading, spacing: 5) {
-                            if let s = agents.shown.first(where: { $0.state == .working || $0.state == .thinking }) {
-                                Text(s.project).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                                VStack(alignment: .leading, spacing: 5) {
+                            if let s = lead {
+                                HStack(spacing: 6) {
+                                    Circle().fill(s.color).frame(width: 7, height: 7)
+                                    Text(s.project).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                                }
+                                Text(verbatim: "\(s.agent) · \(s.label)").font(.system(size: 11.5)).foregroundStyle(s.state == .waiting ? s.color : soft).lineLimit(1)
+                                    .contentTransition(.opacity).animation(Ease.smooth, value: s.state)
+                                VStack(alignment: .leading, spacing: 4) {
                                     ForEach(s.steps.suffix(3)) { st in
-                                        Text(L(st.text)).font(.system(size: 12)).lineLimit(1).foregroundStyle(st.id == s.steps.last?.id ? .white : faint).transition(.soft(y: 10, scale: 1))
+                                        // El último paso es el que importa: se lee entero, en dos líneas si hace falta.
+                                        Text(L(st.text)).font(.system(size: 12)).lineLimit(st.id == s.steps.last?.id ? 2 : 1).fixedSize(horizontal: false, vertical: true)
+                                            .foregroundStyle(st.id == s.steps.last?.id ? .white : faint).transition(.soft(y: 10, scale: 1))
                                     }
-                                }.animation(Ease.smooth, value: s.steps.last?.id).contentShape(Rectangle()).tap { app.tab = .agents }
-                                    .help("Ver el código").accessibilityAddTraits(.isButton)
+                                }.animation(Ease.smooth, value: s.steps.last?.id).padding(.top, 1)
                             } else {
                                 Text(L(app.moodName)).font(.system(size: 14, weight: .semibold)).contentTransition(.opacity).animation(Ease.smooth, value: app.moodName)
                                 Text(L(line)).font(.system(size: 12)).foregroundStyle(soft).fixedSize(horizontal: false, vertical: true)
                                 Button("Resumen de hoy") { Morning.shared.show() }.buttonStyle(Pill()).padding(.top, 2).help("Agenda, correo y lo que hicieron tus agentes")
                             }
-                        }
+                        }.contentShape(Rectangle()).tap { if lead != nil { app.tab = .agents } }
+                            .help(lead == nil ? "" : "Ver el código").accessibilityAddTraits(lead == nil ? [] : .isButton)
                         Spacer(minLength: 0)
                     }
                 }
-            }
+            }.animation(Ease.smooth, value: lead?.state)
             Card {
                 VStack(alignment: .leading, spacing: 9) {
                     if music.app != nil {
@@ -275,28 +314,16 @@ struct HomeView: View {
                             }.buttonStyle(Press()).help("Ver el reproductor")
                             Transport()
                         }.transition(.soft(y: 8))
-                    } else if let e = day.next {
-                        HStack(spacing: 8) {
-                            RoundedRectangle(cornerRadius: 2).fill(e.color).frame(width: 3, height: 26)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(e.title).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
-                                Text(Day.when(e.start).prefix(1).uppercased() + Day.when(e.start).dropFirst()).font(.system(size: 11)).foregroundStyle(soft)
-                            }
-                        }
-                    } else if let r = app.save.reminders.first {
-                        HStack(spacing: 8) {
-                            Image(systemName: "bell.fill").font(.system(size: 13)).foregroundStyle(hex(0xFFD27A)).frame(width: 16)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(r.text).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
-                                Text(Day.when(r.date)).font(.system(size: 11)).foregroundStyle(soft)
-                            }
-                        }
-                    }
+                    } else if let n = next { nextRow(n, compact: false) }
                     HStack(spacing: 12) {
                         Meter(label: "CPU", value: mac.cpu, color: hex(0x5B95FF))
                         Meter(label: "Memoria", value: mac.memory, color: hex(0xB79CF5))
-                        if mac.hasBattery { Meter(label: mac.charging ? "Cargando" : "Batería", value: mac.battery, color: mac.battery < 0.2 && !mac.charging ? hex(0xFF8A80) : hex(0x4CC38A)) }
+                        if mac.hasBattery { Meter(label: "Batería", value: mac.battery, color: mac.battery < 0.2 && !mac.charging ? hex(0xFF8A80) : hex(0x4CC38A), bolt: mac.charging) }
                     }
+                    // Con música, lo siguiente y los contadores comparten una línea para que todo quepa.
+                    if music.app != nil, next != nil || !chips.isEmpty {
+                        HStack(spacing: 6) { if let n = next { nextRow(n, compact: true) }; Spacer(minLength: 4); chipRow }
+                    } else if music.app == nil, !chips.isEmpty { HStack(spacing: 6) { chipRow; Spacer(minLength: 0) } }
                     Spacer(minLength: 0)
                     if app.hunting { Button("Volver ya") { app.stopHunt() }.buttonStyle(Pill()) }
                     else {
@@ -305,8 +332,58 @@ struct HomeView: View {
                             ForEach([15, 25, 50], id: \.self) { m in Button("\(m) min") { app.hunt(m) }.buttonStyle(Pill()) }
                         }.help("Te concentras y Nox sale a cazar. Vuelve con un regalo.")
                     }
-                }.animation(Ease.smooth, value: music.app)
+                }.animation(Ease.smooth, value: music.app).animation(Ease.smooth, value: chips.map(\.id))
             }
+        }.onAppear { mail.tick() }
+    }
+
+    /// La próxima cita o recordatorio, con lo que falta. Si es una llamada que empieza ya, el botón para entrar.
+    @ViewBuilder private func nextRow(_ n: Next, compact: Bool) -> some View {
+        let left = n.date.timeIntervalSince(app.now), soon = left < 600, t = Self.until(n.date, now: app.now)
+        HStack(spacing: compact ? 6 : 8) {
+            if n.bell { Image(systemName: "bell.fill").font(.system(size: compact ? 10 : 13)).foregroundStyle(hex(0xFFD27A)).frame(width: compact ? 12 : 16) }
+            else { RoundedRectangle(cornerRadius: 2).fill(n.color).frame(width: 3, height: compact ? 13 : 26) }
+            if compact {
+                Text(n.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                Text(verbatim: t).font(.system(size: 11.5)).monospacedDigit().foregroundStyle(soon ? amber : soft).lineLimit(1).fixedSize()
+            } else {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(n.title).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
+                    HStack(spacing: 4) {
+                        Text(verbatim: t.prefix(1).uppercased() + t.dropFirst()).foregroundStyle(soon ? amber : soft).contentTransition(.numericText())
+                        if left < 86400 { Text(verbatim: "· " + Day.hour.string(from: n.date)).foregroundStyle(faint) }
+                    }.font(.system(size: 11)).monospacedDigit().lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if let link = n.link, left < 900 { Button("Entrar") { NSWorkspace.shared.open(link) }.buttonStyle(Pill(main: true)) }
+            }
+        }.contentShape(Rectangle()).tap { app.tab = .day }.help("Ver tu día").accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+    }
+
+    private struct Chip: Identifiable { let id: String, icon: String, text: String, tint: Color, help: String, go: () -> Void }
+    /// Contadores que solo salen si hay algo que contar. Cada uno lleva a su pestaña.
+    private var chips: [Chip] {
+        var c: [Chip] = []
+        let busy = agents.shown.filter { [.working, .thinking, .waiting].contains($0.state) }.count
+        if busy > 1 || (busy == 1 && app.save.focusEnd != nil) { c.append(Chip(id: "agentes", icon: "terminal.fill", text: "\(busy)", tint: hex(0x5B95FF), help: busy == 1 ? L("Un agente en marcha") : L("\(busy) agentes en marcha")) { app.tab = .agents }) }
+        let unread = app.save.mail ? mail.letters.filter { !$0.read }.count : 0
+        if unread > 0 { c.append(Chip(id: "correo", icon: "envelope.fill", text: "\(unread)", tint: hex(0x5B95FF), help: unread == 1 ? L("Un correo sin leer") : L("\(unread) correos sin leer")) { app.tab = .mail }) }
+        let review = app.save.github ? hub.review.count : 0
+        if review > 0 { c.append(Chip(id: "revisar", icon: "arrow.triangle.pull", text: "\(review)", tint: hex(0xB79CF5), help: review == 1 ? L("Un pull request espera tu revisión") : L("\(review) pull requests esperan tu revisión")) { app.tab = .github }) }
+        if let used = codex.usage?.windows.map(\.used).max() {
+            let p = Int(used.rounded())
+            c.append(Chip(id: "codex", icon: "gauge.with.dots.needle.50percent", text: music.app != nil && next != nil ? "\(p) %" : "Codex \(p) %", tint: p >= 80 ? hex(0xFF8A80) : hex(0x4CC38A), help: L("Uso del plan de Codex: \(p) %")) { app.tab = .agents })
+        }
+        return c
+    }
+    private var chipRow: some View {
+        ForEach(chips) { c in
+            Button(action: c.go) {
+                HStack(spacing: 4) {
+                    Image(systemName: c.icon).font(.system(size: 10, weight: .semibold)).foregroundStyle(c.tint)
+                    Text(verbatim: c.text).font(.system(size: 11.5, weight: .medium)).monospacedDigit().contentTransition(.numericText())
+                }.padding(.horizontal, 8).padding(.vertical, 4).background(Capsule().fill(raised)).contentShape(Capsule())
+            }.buttonStyle(Press()).help(c.help).accessibilityLabel(c.help).transition(.soft(y: 6))
         }
     }
     private var line: String {
