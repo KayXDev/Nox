@@ -67,7 +67,7 @@ final class Island {
             let body: CGFloat
             if app.dragging { body = 150 }
             else if let ask = Agents.shared.asks.first { body = ask.height }
-            else { body = [.home: Morning.shared.open ? 318 : 172, .chat: 318, .agents: Memory.shared.open ? 360 : Agents.shared.watching == nil ? 270 : 340, .day: 316, .files: 226, .cave: Closet.shared.open ? 340 : 268, .music: 184, .voice: 300, .mail: 318, .github: 240][app.tab]! }
+            else { body = [.home: Welcome.shared.open ? 292 : Morning.shared.open ? 318 : 172, .chat: 318, .agents: Memory.shared.open ? 360 : Agents.shared.watching == nil ? 270 : 340, .day: 316, .files: 226, .cave: Closet.shared.open ? 340 : 268, .music: 184, .voice: 300, .mail: 318, .github: 240][app.tab]! }
             return CGSize(width: Self.openWidth, height: n.height + body + 8)
         case .toast, .dictation: return CGSize(width: max(450, n.width + 90), height: n.height + 74)
         case .closed: return CGSize(width: n.width + (app.peek ? 104 : 88), height: n.height + (app.peek ? 5 : 0))
@@ -171,7 +171,7 @@ final class Island {
         }
     }
     private var sticky: Bool {
-        app.dragging || !Agents.shared.asks.isEmpty || app.listening || app.game != nil
+        app.dragging || !Agents.shared.asks.isEmpty || app.listening || app.game != nil || (app.tab == .home && Welcome.shared.open)
             || (app.tab == .agents && (Agents.shared.pinned || Agents.shared.writing || (NewTask.shared.open && !(NewTask.shared.draft.isEmpty && NewTask.shared.files.isEmpty)))) || (app.tab == .voice && (Recorder.shared.on || Recorder.shared.busy)) || (app.tab == .mail && !Mailbox.shared.working.isEmpty)
             || (app.tab == .day && !Day.shared.draft.isEmpty)
             || (app.tab == .home && Morning.shared.telling) || (app.tab == .agents && Memory.shared.open && !Memory.shared.query.isEmpty) || (app.tab == .voice && !(WordBook.shared.say + WordBook.shared.write).isEmpty)

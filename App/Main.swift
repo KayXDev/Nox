@@ -94,10 +94,8 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { MainActor.assumeIsolated { Island.shared.warm() } }
 
         let app = NoxApp.shared
-        if !app.save.welcomed {
-            app.save.welcomed = true
-            app.say(Toast(title: "Hola, soy \(app.save.name)", text: "Vivo detrás del notch. Acerca el cursor y salgo.", mood: .happy, seconds: 14))
-        } else { app.feel(.happy, 2.5) }
+        // La primera vez, Nox se presenta: la bienvenida se queda abierta hasta que la acabas o la saltas.
+        if !app.save.welcomed { DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { Welcome.shared.start() } } else { app.feel(.happy, 2.5) }
         Sound.play(.start)
     }
     func applicationWillTerminate(_ n: Notification) { Recorder.shared.keep(); NoxApp.shared.flushSave(); Agents.shared.server.stop(); Music.shared.stop() }
@@ -216,7 +214,9 @@ enum Dev {
             ("01c-dictando", { Dictation.shared.phase = .listening; Dictation.shared.done = "Hola Ana, te confirmo que mañana llego a las diez y llevo los planos del local."; Dictation.shared.levels = (0..<22).map { 0.3 + 0.5 * abs(sin(Double($0) * 0.9)) } }),
             ("02-aviso", { Dictation.shared.phase = .off; song(false); app.toast = Toast(title: "Reunión de diseño", text: "Empieza en 5 min", mood: .alert, button: "Entrar") }),
             ("03-inicio", { app.toast = nil; app.flash = nil; app.open = true; app.tab = .home }),
-            ("03b-inicio-musica", { song(true) }),
+            ("03w-bienvenida-1", { Welcome.shared.step = 0; Welcome.shared.open = true }), ("03w-bienvenida-2", { Welcome.shared.step = 1 }),
+            ("03w-bienvenida-3", { Welcome.shared.step = 2 }), ("03w-bienvenida-4", { Welcome.shared.step = 3 }),
+            ("03b-inicio-musica", { Welcome.shared.open = false; Welcome.shared.step = 0; song(true) }),
             ("19-musica", { app.tab = .music }),
             ("19b-sin-musica", { song(false) }),
             ("20-voz", { app.tab = .voice }),
@@ -453,6 +453,18 @@ enum Dev {
         let bk = Book(["Hola": "Hello", "%@: terminado": "%@: done", "Lee %@": "Read %@", "%@ de %@ correos": "%2$@ emails, %1$@ shown", "Bandera %@": "Flag: %@", "roja": "red", "%@ %@": "%2$@ %1$@", "100 %% de %@": "100 %% of %@", "Aviso: %@": "Notice: %@"])
         check("idiomas: textos fijos, con huecos, con huecos cambiados de sitio y unos dentro de otros", bk.say("Hola") == "Hello" && bk.say("tienda: terminado") == "tienda: done" && bk.say("Lee a.ts") == "Read a.ts" && bk.say("3 de 30 correos") == "30 emails, 3 shown" && bk.say("Bandera roja") == "Flag: red" && bk.say("100 % de batería") == "100 % of batería" && bk.say("Aviso: Lee b.ts") == "Notice: Read b.ts")
         if CommandLine.arguments.contains("--idiomasver") { print(["Hola", "tienda: terminado", "Lee a.ts", "3 de 30 correos", "Bandera roja", "100 % de batería", "Aviso: Lee b.ts"].map { "\($0) -> \(bk.say($0) ?? "nada")" }.joined(separator: "\n")) }
+        let wel = Welcome.shared, was = NoxApp.shared.save.welcomed
+        wel.step = 0; wel.open = true; wel.next(); wel.next(); wel.back()
+        let mid = wel.step == 1 && wel.open; wel.next(); wel.next(); let last = wel.step == 3 && wel.open; wel.next()
+        check("bienvenida: avanza, retrocede y al acabar no vuelve a salir sola", mid && last && !wel.open && NoxApp.shared.save.welcomed)
+        NoxApp.shared.save.welcomed = false; wel.open = true; wel.finish(); wel.start()
+        check("bienvenida: saltarla también cuenta", !wel.open && NoxApp.shared.save.welcomed)
+        NoxApp.shared.save.welcomed = was
+        let keepState = try? Data(contentsOf: Store.file)
+        try? Data("{\"xp\": 5, \"welcomed\": true}".utf8).write(to: Store.file); let oldUser = Store.load()
+        try? FileManager.default.removeItem(at: Store.file); let newUser = Store.load()
+        if let keepState { try? keepState.write(to: Store.file) }
+        check("bienvenida: solo para quien instala de cero, no para quien ya usaba Nox", oldUser.welcomed && oldUser.xp == 5 && !newUser.welcomed)
         let t0 = Date(timeIntervalSince1970: 1_000_000)
         check("inicio: lo que falta para lo siguiente", HomeView.until(t0.addingTimeInterval(-5), now: t0) == "ahora" && HomeView.until(t0.addingTimeInterval(11 * 60 + 20), now: t0) == "en 12 min" && HomeView.until(t0.addingTimeInterval(7200), now: t0) == "en 2 h" && HomeView.until(t0.addingTimeInterval(7500), now: t0) == "en 2 h 5 min")
         let ev0 = DayEvent(id: "e", title: "Cita", start: t0.addingTimeInterval(3600), end: t0.addingTimeInterval(7200), allDay: false, link: nil, color: .red)
@@ -1065,6 +1077,16 @@ enum Dev {
             app.save.focusEnd = nil; app.toast = nil; app.peek = false; try? await Task.sleep(for: .milliseconds(100))
             check("se esconde cuando no pasa nada", Island.shared.stage == .hidden || app.peek)
             app.save.hideIdle = false; check("se puede dejar siempre visible", Island.shared.stage == .closed)
+            // La bienvenida: se queda abierta aunque el ratón esté lejos y sus botones responden a clics de verdad.
+            let wel = Welcome.shared
+            app.save.welcomed = false; wel.start(); try? await Task.sleep(for: .milliseconds(1100))
+            check("la bienvenida se abre sola y aguanta con el ratón lejos", app.open && wel.open && Island.shared.stage == .open)
+            await click(576, 301); check("bienvenida: Siguiente", wel.step == 1)
+            await click(498, 301); check("bienvenida: Atrás", wel.step == 0)
+            for _ in 0..<3 { await click(576, 301) }; check("bienvenida: llega al último paso", wel.step == 3 && wel.open)
+            await click(579, 301); check("bienvenida: Empezar la cierra y ya no vuelve", !wel.open && app.save.welcomed)
+            app.save.welcomed = false; wel.start(); try? await Task.sleep(for: .milliseconds(700))
+            await click(507, 301); check("bienvenida: Saltar", !wel.open && app.save.welcomed); app.close()
             print("nota  clics tuyos durante la prueba: \(Island.shared.strayClicks), y \(real) movimientos sobre la ventana"); print(bad == 0 ? "Todo bien" : "\(bad) fallos"); exit(bad == 0 ? 0 : 1)
         }
     }

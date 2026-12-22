@@ -378,7 +378,7 @@ final class Recorder: ObservableObject {
         keep()
     }
     private var draft: URL?
-    private var talk: String { lines.map { ($0.mine ? "Yo: " : "Otros: ") + $0.text }.joined(separator: "\n") }
+    private var talk: String { lines.map { L($0.mine ? "Yo" : "Otros") + ": " + $0.text }.joined(separator: "\n") }
     /// Lo hablado se guarda según llega: si el Mac se apaga o la app se cierra, no se pierde.
     func keep() { if on, !lines.isEmpty { draft = Self.write(title: "Llamada, \(Day.when(began))", summary: "", talk: talk, date: began, to: draft) } }
     func stop() {
@@ -436,7 +436,7 @@ struct VoiceView: View {
                             ScrollView {
                                 VStack(alignment: .leading, spacing: 5) {
                                     if r.onlyMic { Text("Solo te oigo a ti. Para oír a los demás, permite a Nox grabar el audio del sistema y vuelve a empezar.").foregroundStyle(hex(0xFFD27A)) }
-                                    ForEach(r.lines) { l in Text((l.mine ? "Yo: " : "Otros: ") + l.text).foregroundStyle(l.mine ? .white : hex(0xBFD9FF)).transition(.soft(y: 8, scale: 1)) }
+                                    ForEach(r.lines) { l in Text(L(l.mine ? "Yo" : "Otros") + ": " + l.text).foregroundStyle(l.mine ? .white : hex(0xBFD9FF)).transition(.soft(y: 8, scale: 1)) }
                                     if !r.live.isEmpty { Text(r.live).foregroundStyle(faint) }
                                     Color.clear.frame(height: 1).id("fin")
                                 }.font(.system(size: 12)).frame(maxWidth: .infinity, alignment: .leading).animation(Ease.smooth, value: r.lines.count)

@@ -81,6 +81,7 @@ struct IslandView: View {
     @ObservedObject var agents = Agents.shared
     @ObservedObject var dictation = Dictation.shared
     @ObservedObject var closet = Closet.shared
+    @ObservedObject var welcome = Welcome.shared
     @Namespace private var space
 
     var body: some View {
@@ -181,6 +182,7 @@ struct ToastView: View {
 
 struct OpenView: View {
     @ObservedObject var morning = Morning.shared
+    @ObservedObject var welcome = Welcome.shared
     @ObservedObject var app = NoxApp.shared
     @ObservedObject var agents = Agents.shared
     @Namespace private var pills
@@ -211,7 +213,7 @@ struct OpenView: View {
     }
     @ViewBuilder private var screen: some View {
         switch app.tab {
-        case .home: ZStack { if morning.open { MorningView().transition(.soft(y: 10)) } else { HomeView().transition(.soft(y: 10)) } }.animation(Ease.smooth, value: morning.open)
+        case .home: ZStack { if welcome.open { WelcomeView().transition(.soft(y: 10)) } else if morning.open { MorningView().transition(.soft(y: 10)) } else { HomeView().transition(.soft(y: 10)) } }.animation(Ease.smooth, value: morning.open).animation(Ease.smooth, value: welcome.open)
         case .chat: ChatView()
         case .agents: AgentsView()
         case .day: DayView()

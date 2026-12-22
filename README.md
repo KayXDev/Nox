@@ -14,7 +14,7 @@
 
 [Download](https://github.com/KayXDev/Nox/releases/latest) · [Features](#features) · [Installation](#installation) · [Usage](#usage) · [FAQ](#faq)
 
-<img src="Assets/overview.png" width="820" alt="Four views of Nox open below the notch: the home screen while Claude Code works on a project, a permission request with Deny and Allow buttons, a live diff of the file an agent is editing, and the summary of the day with meetings, reminders and unread mail">
+<img src="Assets/overview.png" width="820" alt="Four views of Nox open below the notch: the home screen while Claude Code works on a project, with the next meeting, a Join button and counters for unread mail and pull requests, a permission request with Deny and Allow buttons, a live diff of the file an agent is editing, and the summary of the day with meetings, reminders and unread mail">
 
 
 </div>
@@ -59,7 +59,7 @@ It is a native Swift app with no dependencies, no account and no server of its o
 <td><img src="Assets/day.gif" alt="The month view with events, a new reminder being typed and the morning summary"><br><b>Your day.</b> Calendar, reminders and the morning summary.</td>
 </tr>
 <tr>
-<td><img src="Assets/music-voice.gif" alt="The music player, then dictation and the wake word shown on the closed notch"><br><b>Music and voice.</b> Playback, dictation and “Oye Nox”.</td>
+<td><img src="Assets/music-voice.gif" alt="The music player, then dictation and the wake word shown on the closed notch"><br><b>Music and voice.</b> Playback, dictation and “Hey Nox”.</td>
 <td><img src="Assets/pet.gif" alt="Nox in its cave, then trying on colors and accessories from its wardrobe"><br><b>The pet.</b> A cave, a wardrobe and 16 colors.</td>
 </tr>
 </table>
@@ -84,6 +84,12 @@ brew install --cask kayxdev/nox/nox
 From then on Nox checks GitHub for new versions and offers to install them; you can turn that off in Settings.
 
 **Requirements:** a Mac with Apple silicon and macOS 26 or later.
+
+The first time you open it, Nox introduces itself in four short steps: how it works, connecting your agents, which permissions it uses and what for, and its two shortcuts. You can skip it, and see it again from Settings.
+
+<div align="center">
+<img src="Assets/welcome.png" width="820" alt="The four welcome steps inside the notch: Nox says hello and explains how to open it, a list of the agents found on the Mac with a Connect button each, the optional permissions and what each one is for, and the two global shortcuts">
+</div>
 
 ## Usage
 
@@ -216,7 +222,7 @@ NOX_HOME=$D NOX_CLAUDE_SETTINGS=$D/s.json $N --tour "$D/tour.mp4"              #
 
 | Path | Contents |
 |---|---|
-| `App/Island.swift`, `Views.swift`, `Motion.swift` | The notch window, its screens and its transitions |
+| `App/Island.swift`, `Views.swift`, `Welcome.swift`, `Motion.swift` | The notch window, its screens, the first-launch welcome and its transitions |
 | `App/Character.swift`, `Closet.swift`, `Loop.swift` | Nox itself, drawn in code with no image files, and its wardrobe |
 | `App/Agents.swift`, `Diff.swift`, `Talk.swift`, `Terminal.swift`, `Codex.swift` | Agent sessions, live code changes, replies, new tasks and plan usage |
 | `App/Chat.swift`, `Llm.swift`, `Carry.swift`, `Memory.swift`, `Morning.swift` | Chat with Claude and other models, a window as context, session search and the morning summary |

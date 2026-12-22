@@ -57,7 +57,7 @@ struct SettingsView: View {
         let w = plain(words)
         return plain(query).split(separator: " ").allSatisfy { w.contains($0) }
     }
-    static let words = ["nox nombre sonidos esconderse cursor trackpad iniciar sesión descanso general dock idioma language english", "permisos micrófono accesibilidad grabación pantalla calendario terminal mail privacidad automatización", "carpeta datos copias"]
+    static let words = ["nox nombre sonidos esconderse cursor trackpad iniciar sesión descanso general dock idioma language english bienvenida welcome ayuda", "permisos micrófono accesibilidad grabación pantalla calendario terminal mail privacidad automatización", "carpeta datos copias"]
     private func hit(_ words: String) -> Bool { Self.hit(words, m.query) }
     var body: some View {
         VStack(spacing: 0) {
@@ -81,6 +81,7 @@ struct SettingsView: View {
                     Text("El de tu Mac").tag(""); Text(verbatim: "Español").tag("es"); Text(verbatim: "English").tag("en")
                 }
                 if m.language != SettingsModel.startLanguage { LabeledContent("Se verá al volver a abrir \(app.save.name).") { Button("Reabrir ahora") { Permits.reopen() } } }
+                LabeledContent("Cómo funciona \(app.save.name)") { Button("Ver la bienvenida") { Welcome.shared.start(force: true) } }
                 Toggle("Tener a \(app.save.name) en el Dock", isOn: Binding(get: { app.save.dock }, set: { app.save.dock = $0; SettingsWindow.dock() }))
             } }
             if hit(Self.words[1]) { PermitsSection() }

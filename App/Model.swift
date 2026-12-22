@@ -19,7 +19,7 @@ struct Save: Codable {
     var dock = false
     var provider = "", model = "claude-opus-5-6", otherModel: [String: String] = [:], localURL: [String: String] = [:]
     var desktopX: Double? = nil, desktopY: Double? = nil
-    var welcomed = false
+    var welcomed = false        // ya vio la bienvenida, o la saltó
     var words: [Swap] = [], wakeHeard: [String] = [], ear = false, aloud = true, voice = ""
     var morning = true, morningHour = 7, morningDay = "", morningAt: Date? = nil
     var chatKey = Combo.chat, voiceKey = Combo.voice, chatOff = false, voiceOff = false
