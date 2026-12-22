@@ -54,7 +54,7 @@ struct IconButton: View {
                 .foregroundStyle(on ? .white : soft)
                 .frame(width: 30, height: 24)
                 .background(Capsule().fill(on ? hex(0x2A2B32) : .clear)).contentShape(Rectangle())
-        }.buttonStyle(Press()).lift(1.12).help(label).accessibilityLabel(label)
+        }.buttonStyle(Press()).lift(1.12).help(L(label)).accessibilityLabel(L(label))
     }
 }
 
@@ -62,7 +62,7 @@ struct Meter: View {
     let label: String, value: Double, color: Color
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 2) { Text(label); Spacer(minLength: 0); Text("\(Int(value * 100)) %").monospacedDigit().contentTransition(.numericText(value: value)) }.font(.system(size: 11)).lineLimit(1).foregroundStyle(soft)
+            HStack(spacing: 2) { Text(L(label)); Spacer(minLength: 0); Text("\(Int(value * 100)) %").monospacedDigit().contentTransition(.numericText(value: value)) }.font(.system(size: 11)).lineLimit(1).foregroundStyle(soft)
             GeometryReader { g in
                 Capsule().fill(raised).overlay(alignment: .leading) { Capsule().fill(color).frame(width: max(5, g.size.width * min(1, value))) }
             }.frame(height: 5)
@@ -167,11 +167,11 @@ struct ToastView: View {
         HStack(spacing: 12) {
             Hero(mood: toast.mood, width: 58, height: 53)
             VStack(alignment: .leading, spacing: 2) {
-                Text(toast.title).font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
-                Text(toast.text).font(.system(size: 12)).foregroundStyle(soft).lineLimit(2)
+                Text(L(toast.title)).font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
+                Text(L(toast.text)).font(.system(size: 12)).foregroundStyle(soft).lineLimit(2)
             }
             Spacer(minLength: 4)
-            if let b = toast.button { Button(b) { app.toast = nil; toast.action?() }.buttonStyle(Pill(main: true)) }
+            if let b = toast.button { Button(L(b)) { app.toast = nil; toast.action?() }.buttonStyle(Pill(main: true)) }
             IconButton(icon: "xmark", label: "Cerrar aviso", size: 10) { app.toast = nil; toast.closed?() }
         }
         .padding(.horizontal, 18).padding(.top, app.notch.height - 1).frame(maxHeight: .infinity)
@@ -206,7 +206,7 @@ struct OpenView: View {
                 .frame(width: 30, height: 24)
                 .background { if on { Capsule().fill(hex(0x2A2B32)).matchedGeometryEffect(id: "pastilla", in: pills) } }
                 .contentShape(Rectangle())
-        }.buttonStyle(Press()).lift(1.1).help(t.title).accessibilityLabel(t.title).accessibilityAddTraits(on ? .isSelected : [])
+        }.buttonStyle(Press()).lift(1.1).help(L(t.title)).accessibilityLabel(L(t.title)).accessibilityAddTraits(on ? .isSelected : [])
     }
     @ViewBuilder private var screen: some View {
         switch app.tab {
@@ -238,19 +238,20 @@ struct HomeView: View {
                 HStack(spacing: 12) {
                     if let end = app.save.focusEnd { Hunting(end: end) }
                     else {
-                        Button { app.poke() } label: { Hero(width: 104, height: 95) }.buttonStyle(Press()).help("Acariciar a \(app.save.name)")
+                        Button { app.poke() } label: { Hero(width: 104, height: 95) }.buttonStyle(Press()).help("Acaricia a \(app.save.name), o arrástralo hasta una ventana para pasársela al chat")
+                            .simultaneousGesture(DragGesture(minimumDistance: 16).onChanged { _ in Carry.shared.begin() })
                         VStack(alignment: .leading, spacing: 5) {
                             if let s = agents.shown.first(where: { $0.state == .working || $0.state == .thinking }) {
                                 Text(s.project).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                                 VStack(alignment: .leading, spacing: 5) {
                                     ForEach(s.steps.suffix(3)) { st in
-                                        Text(st.text).font(.system(size: 12)).lineLimit(1).foregroundStyle(st.id == s.steps.last?.id ? .white : faint).transition(.soft(y: 10, scale: 1))
+                                        Text(L(st.text)).font(.system(size: 12)).lineLimit(1).foregroundStyle(st.id == s.steps.last?.id ? .white : faint).transition(.soft(y: 10, scale: 1))
                                     }
                                 }.animation(Ease.smooth, value: s.steps.last?.id).contentShape(Rectangle()).tap { app.tab = .agents }
                                     .help("Ver el código").accessibilityAddTraits(.isButton)
                             } else {
-                                Text(app.moodName).font(.system(size: 14, weight: .semibold)).contentTransition(.opacity).animation(Ease.smooth, value: app.moodName)
-                                Text(line).font(.system(size: 12)).foregroundStyle(soft).fixedSize(horizontal: false, vertical: true)
+                                Text(L(app.moodName)).font(.system(size: 14, weight: .semibold)).contentTransition(.opacity).animation(Ease.smooth, value: app.moodName)
+                                Text(L(line)).font(.system(size: 12)).foregroundStyle(soft).fixedSize(horizontal: false, vertical: true)
                                 Button("Resumen de hoy") { Morning.shared.show() }.buttonStyle(Pill()).padding(.top, 2).help("Agenda, correo y lo que hicieron tus agentes")
                             }
                         }
@@ -349,7 +350,7 @@ struct AskView: View {
                 VStack(alignment: .leading, spacing: 9) {
                     HStack(spacing: 6) {
                         Text(ask.project).font(.system(size: 13, weight: .semibold)).lineLimit(1).layoutPriority(1)
-                        Text(ask.title).font(.system(size: 12)).foregroundStyle(soft).lineLimit(1)
+                        Text(L(ask.title)).font(.system(size: 12)).foregroundStyle(soft).lineLimit(1)
                         Spacer(minLength: 0)
                         if agents.asks.count > 1 { Text("1 de \(agents.asks.count)").font(.system(size: 11)).foregroundStyle(soft) }
                     }
@@ -381,9 +382,9 @@ struct AskView: View {
     }
     private var decisions: some View {
         HStack(spacing: 7) {
-            Button(ask.kind == .plan ? "Rechazar" : "Denegar") { agents.answer(ask, "deny") }.buttonStyle(Pill())
+            Button(L(ask.kind == .plan ? "Rechazar" : "Denegar")) { agents.answer(ask, "deny") }.buttonStyle(Pill())
             if let r = ask.rule { Button("Permitir siempre") { agents.answer(ask, "always") }.buttonStyle(Pill()).help("Guarda esta regla: \(r)") }
-            Button(ask.kind == .plan ? "Aprobar plan" : "Permitir") { agents.answer(ask, "allow") }.buttonStyle(Pill(main: true))
+            Button(L(ask.kind == .plan ? "Aprobar plan" : "Permitir")) { agents.answer(ask, "allow") }.buttonStyle(Pill(main: true))
             Spacer(minLength: 0)
             Button("En la terminal") { agents.hand(ask) }.buttonStyle(.plain).font(.system(size: 11.5)).foregroundStyle(soft)
         }
@@ -398,11 +399,11 @@ struct AskView: View {
                             ForEach(q.options, id: \.label) { o in
                                 let on = agents.picks[agents.key(ask, q)]?.contains(o.label) ?? false
                                 Button { agents.pick(ask, q, o.label) } label: {
-                                    Text(o.label).font(.system(size: 12.5, weight: .medium)).lineLimit(2)
+                                    Text(L(o.label)).font(.system(size: 12.5, weight: .medium)).lineLimit(2)
                                         .frame(maxWidth: .infinity, minHeight: 34).padding(.horizontal, 8)
                                         .foregroundStyle(on ? .black : .white)
                                         .background(RoundedRectangle(cornerRadius: 11).fill(on ? .white : raised)).animation(Ease.quick, value: on)
-                                }.buttonStyle(Press()).lift(1.02).help(o.detail)
+                                }.buttonStyle(Press()).lift(1.02).help(L(o.detail))
                             }
                         }
                     }
@@ -430,10 +431,13 @@ struct ChatView: View {
             VStack(spacing: 10) {
                 HStack(spacing: 8) {
                     Menu {
-                        ForEach(Chat.models, id: \.0) { m in Button(m.1) { app.save.model = m.0 } }
-                    } label: { Text(Chat.models.first { $0.0 == app.save.model }?.1 ?? app.save.model).font(.system(size: 11.5, weight: .medium)) }
+                        if let p = chat.other {
+                            ForEach(chat.listed[p.id] ?? [], id: \.self) { m in Button(L(m)) { app.save.otherModel[p.id] = m } }
+                            if (chat.listed[p.id] ?? []).isEmpty { Button("Cargar los modelos de \(p.short)") { chat.loadModels() } }
+                        } else { ForEach(Chat.models, id: \.0) { m in Button(L(m.1)) { app.save.model = m.0 } } }
+                    } label: { Text(chat.modelLabel).font(.system(size: 11.5, weight: .medium)).lineLimit(1) }
                         .menuStyle(.borderlessButton).fixedSize()
-                    if let u = chat.usage {
+                    if chat.provider == "cli", let u = chat.usage {
                         Text("Plan: \(Int(u.five * 100)) % en 5 h · \(Int(u.week * 100)) % semanal").font(.system(size: 11)).foregroundStyle(soft)
                     }
                     Spacer()
@@ -445,7 +449,7 @@ struct ChatView: View {
                         VStack(alignment: .leading, spacing: 7) {
                             Text("¿En qué te ayudo?").font(.system(size: 14, weight: .semibold))
                             ForEach(["Recuérdame estirarme en 20 minutos", "¿Cómo está mi Mac?", "Ordena mis descargas"], id: \.self) { s in
-                                Button(s) { chat.draft = s; chat.send() }.buttonStyle(Pill())
+                                Button(L(s)) { chat.draft = s; chat.send() }.buttonStyle(Pill())
                             }
                         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                     } else { list }
@@ -460,7 +464,7 @@ struct ChatView: View {
                 VStack(spacing: 8) {
                     ForEach(chat.messages) { m in
                         VStack(alignment: m.mine ? .trailing : .leading, spacing: 3) {
-                            ForEach(m.files, id: \.self) { Label($0, systemImage: "paperclip").font(.system(size: 11)).foregroundStyle(soft) }
+                            ForEach(m.files, id: \.self) { Label(L($0), systemImage: "paperclip").font(.system(size: 11)).foregroundStyle(soft) }
                             if m.text.isEmpty { Text("Pensando…").font(.system(size: 13)).foregroundStyle(soft).phaseAnimator([1, 0.4]) { v, o in v.opacity(o) } animation: { _ in .easeInOut(duration: 0.7) } }
                             else {
                                 Text(m.text).font(.system(size: 13)).textSelection(.enabled).foregroundStyle(m.failed ? hex(0xFFB4AB) : .white)
@@ -480,7 +484,7 @@ struct ChatView: View {
         VStack(alignment: .leading, spacing: 6) {
             if !chat.files.isEmpty {
                 HStack { ForEach(chat.files) { f in
-                    Button { chat.files.removeAll { $0.id == f.id } } label: { Label(f.name, systemImage: "xmark.circle.fill").font(.system(size: 11)).lineLimit(1) }.buttonStyle(Pill()).help("Quitar")
+                    Button { chat.files.removeAll { $0.id == f.id } } label: { Label(L(f.name), systemImage: "xmark.circle.fill").font(.system(size: 11)).lineLimit(1) }.buttonStyle(Pill()).help("Quitar")
                 } }
             }
             HStack(spacing: 6) {
@@ -489,7 +493,7 @@ struct ChatView: View {
                 IconButton(icon: app.listening ? "waveform" : "mic.fill", label: app.listening ? "Dejar de escuchar" : "Dictar", on: app.listening) { Dictation.shared.toggle(.chat) }
                 Button { chat.busy ? chat.stop() : chat.send() } label: {
                     Image(systemName: chat.busy ? "stop.fill" : "arrow.up").contentTransition(.symbolEffect(.replace)).font(.system(size: 12, weight: .bold)).foregroundStyle(.black).frame(width: 26, height: 26).background(Circle().fill(.white))
-                }.buttonStyle(Press()).lift().accessibilityLabel(chat.busy ? "Parar" : "Enviar")
+                }.buttonStyle(Press()).lift().accessibilityLabel(L(chat.busy ? "Parar" : "Enviar"))
             }.padding(.leading, 14).padding(.trailing, 5).padding(.vertical, 5).background(Capsule().fill(hex(0x212228)))
         }
     }
@@ -502,6 +506,7 @@ struct AgentsView: View {
     @ObservedObject var settings = SettingsModel.shared
     @ObservedObject var task = NewTask.shared
     @ObservedObject var memory = Memory.shared
+    @ObservedObject var codex = CodexPlan.shared
     var body: some View {
         ZStack { if memory.open { MemoryView().transition(.soft(y: 10)) } else if task.open { TaskView().transition(.soft(y: 10)) } else { list.transition(.soft(y: 10)) } }.animation(Ease.smooth, value: task.open).animation(Ease.smooth, value: memory.open)
     }
@@ -512,7 +517,7 @@ struct AgentsView: View {
                     Hero(width: 96, height: 88)
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Vigila a tus agentes por ti").font(.system(size: 14, weight: .semibold))
-                        Text(settings.hooked.isEmpty ? "Verás cada paso de Claude Code, Codex o Gemini y podrás aprobar permisos sin salir de lo que haces." : "Todo conectado. Empieza una sesión nueva y la verás aquí.")
+                        Text(L(settings.hooked.isEmpty ? "Verás cada paso de Claude Code, Codex o Gemini y podrás aprobar permisos sin salir de lo que haces." : "Todo conectado. Empieza una sesión nueva y la verás aquí."))
                             .font(.system(size: 12.5)).foregroundStyle(soft).fixedSize(horizontal: false, vertical: true)
                         HStack {
                             if settings.hooked.isEmpty { Button("Conectar en Ajustes") { SettingsWindow.show() }.buttonStyle(Pill(main: true)) }
@@ -534,9 +539,9 @@ struct AgentsView: View {
                         ForEach(agents.shown) { s in
                             VStack(alignment: .leading, spacing: 5) {
                                 HStack(spacing: 7) {
-                                    Circle().fill(s.color).frame(width: 7, height: 7).help(s.label).accessibilityLabel(s.label)
+                                    Circle().fill(s.color).frame(width: 7, height: 7).help(L(s.label)).accessibilityLabel(L(s.label))
                                     Text(s.project).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                                    if seen == nil { Text("\(s.agent) · \(s.label)").font(.system(size: 11.5)).foregroundStyle(soft).lineLimit(1) }
+                                    if seen == nil { Text(L("\(s.agent) · \(s.label)" + (s.agent == "Codex" ? codex.usage.map { " · " + $0.short } ?? "" : ""))).font(.system(size: 11.5)).foregroundStyle(soft).lineLimit(1) }
                                     Spacer()
                                     if seen == nil, s.plus + s.minus > 0 {
                                         Text("+\(s.plus)").foregroundStyle(hex(0x6FD6A0)).font(.system(size: 11.5)).monospacedDigit()
@@ -549,11 +554,11 @@ struct AgentsView: View {
                                 VStack(alignment: .leading, spacing: 5) { ForEach(s.steps.suffix(agents.shown.count > 1 ? 3 : seen == nil ? 5 : 8)) { st in
                                     HStack(spacing: 7) {
                                         Image(systemName: st.icon).frame(width: 15)
-                                        Text(st.text).lineLimit(1)
+                                        Text(L(st.text)).lineLimit(1)
                                         if st.plus + st.minus > 0 { Text("+\(st.plus) −\(st.minus)").foregroundStyle(faint) }
                                         Spacer(minLength: 0)
                                     }.font(.system(size: 12)).foregroundStyle((st.id == s.steps.last?.id && s.state == .working) || (st.change != nil && st.change == seen?.change.id) ? .white : soft).padding(.leading, 14)
-                                    .contentShape(Rectangle()).tap { if let c = st.change { agents.picked = c } }.disabled(st.change == nil).help(st.change == nil ? st.text : "Ver este cambio")
+                                    .contentShape(Rectangle()).tap { if let c = st.change { agents.picked = c } }.disabled(st.change == nil).help(L(st.change == nil ? st.text : "Ver este cambio"))
                                    .transition(.soft(y: 12, scale: 1))
                                 } }.animation(Ease.smooth, value: s.steps.last?.id)
                                 if !s.last.isEmpty { Text(s.last).font(.system(size: 12)).lineLimit(3).foregroundStyle(.white.opacity(0.88)).padding(.leading, 14) }
@@ -599,7 +604,7 @@ struct Zone: View {
         Card(glow: state.over ? color : nil) {
             VStack(spacing: 3) {
                 NoxView(mood: state.over ? mood : .idle, badge: false).frame(width: 76, height: 70)
-                Text(title).font(.system(size: 13, weight: .semibold)); Text(text).font(.system(size: 11)).foregroundStyle(soft)
+                Text(L(title)).font(.system(size: 13, weight: .semibold)); Text(L(text)).font(.system(size: 11)).foregroundStyle(soft)
             }.frame(maxWidth: .infinity)
         }
         .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(state.over ? color : .clear, lineWidth: 2) }
@@ -649,11 +654,11 @@ struct FilesView: View {
                     Text("Descargas").font(.system(size: 13, weight: .semibold))
                     if !files.moves.isEmpty {
                         ScrollView { VStack(alignment: .leading, spacing: 4) { ForEach(files.groups, id: \.0) { g in
-                            HStack { Text(g.0); Spacer(); Text("\(g.1)").monospacedDigit().foregroundStyle(soft) }.font(.system(size: 12.5))
+                            HStack { Text(L(g.0)); Spacer(); Text("\(g.1)").monospacedDigit().foregroundStyle(soft) }.font(.system(size: 12.5))
                         } } }
                         HStack { Button("Cancelar") { files.moves = [] }.buttonStyle(Pill()); Button("Mover \(files.moves.count)") { files.apply() }.buttonStyle(Pill(main: true)) }
                     } else {
-                        Text(files.note.isEmpty ? "Las ordena en carpetas por tipo. Primero ves el plan." : files.note).font(.system(size: 12)).foregroundStyle(soft).fixedSize(horizontal: false, vertical: true)
+                        Text(L(files.note.isEmpty ? "Las ordena en carpetas por tipo. Primero ves el plan." : files.note)).font(.system(size: 12)).foregroundStyle(soft).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                         HStack { if files.canUndo { Button("Deshacer") { files.undo() }.buttonStyle(Pill()) }; Button("Ver plan") { files.plan() }.buttonStyle(Pill(main: true)) }
                     }
@@ -696,12 +701,12 @@ struct CaveView: View {
                     HStack(spacing: 6) {
                         Button("Dar fruta (\(app.save.fruit))") { app.feed() }.buttonStyle(Pill())
                         Button("Jugar") { app.play() }.buttonStyle(Pill())
-                        Button(app.onDesktop ? "Al notch" : "Al escritorio") { Island.shared.toggleDesktop() }.buttonStyle(Pill())
+                        Button(L(app.onDesktop ? "Al notch" : "Al escritorio")) { Island.shared.toggleDesktop() }.buttonStyle(Pill())
                     }
                     HStack(spacing: 8) {
                         Button("Vestir") { closet.open = true }.buttonStyle(Pill(main: true))
                         let on = Outfit.worn(app.save.outfit).compactMap { Outfit.find($0)?.name }
-                        Text(([Skin.find(app.save.skin).name] + on).joined(separator: ", ")).font(.system(size: 11.5)).foregroundStyle(soft).lineLimit(2)
+                        Text(([Skin.find(app.save.skin).name] + on).map { L($0) }.joined(separator: ", ")).font(.system(size: 11.5)).foregroundStyle(soft).lineLimit(2)
                     }
                     Spacer(minLength: 0)
                     Text(week).font(.system(size: 11)).foregroundStyle(soft).fixedSize(horizontal: false, vertical: true)
@@ -711,7 +716,7 @@ struct CaveView: View {
         }
     }
     private var week: String {
-        "Esta semana: \(app.week("concentracion")) min concentrado, \(app.week("tareas")) tareas de agentes, \(app.week("archivos")) archivos."
+        L("Esta semana: \(app.week("concentracion")) min concentrado, \(app.week("tareas")) tareas de agentes, \(app.week("archivos")) archivos.")
     }
 }
 

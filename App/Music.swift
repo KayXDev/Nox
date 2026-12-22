@@ -158,7 +158,7 @@ struct Slide: View {
                 .animation(Ease.quick, value: h)
         }
         .frame(height: 14).onHover { hover.on = $0 }
-        .accessibilityElement().accessibilityLabel(label).accessibilityValue("\(Int(value * 100)) %")
+        .accessibilityElement().accessibilityLabel(L(label)).accessibilityValue("\(Int(value * 100)) %")
         .accessibilityAdjustableAction { commit(min(1, max(0, value + ($0 == .increment ? 0.05 : -0.05)))) }
     }
 }
@@ -202,7 +202,7 @@ struct MusicView: View {
                             VStack(spacing: 0) {
                                 Slide(label: "Posición", value: music.duration > 0 ? p / music.duration : 0, color: .white) { music.seek($0 * music.duration) }
                                     .animation(.linear(duration: 0.5), value: p).disabled(music.duration <= 0)
-                                HStack { Text(clock(p)); Spacer(); if music.duration > 0 { Text("−" + clock(music.duration - p)) } }.font(.system(size: 11)).monospacedDigit().foregroundStyle(soft)
+                                HStack { Text(clock(p)); Spacer(); if music.duration > 0 { Text(L("−" + clock(music.duration - p))) } }.font(.system(size: 11)).monospacedDigit().foregroundStyle(soft)
                             }
                         }
                         Spacer(minLength: 4)
@@ -221,8 +221,8 @@ struct MusicView: View {
                 HStack(spacing: 16) {
                     Hero(width: 96, height: 88)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(app.save.player ? "No suena nada" : "La música está desactivada").font(.system(size: 14, weight: .semibold))
-                        Text(app.save.player ? "Pon algo en Spotify, en Música o en el navegador y lo controlas desde aquí." : "Actívala para ver y controlar lo que suena.").font(.system(size: 12.5)).foregroundStyle(soft).fixedSize(horizontal: false, vertical: true)
+                        Text(L(app.save.player ? "No suena nada" : "La música está desactivada")).font(.system(size: 14, weight: .semibold))
+                        Text(L(app.save.player ? "Pon algo en Spotify, en Música o en el navegador y lo controlas desde aquí." : "Actívala para ver y controlar lo que suena.")).font(.system(size: 12.5)).foregroundStyle(soft).fixedSize(horizontal: false, vertical: true)
                         if !app.save.player { Button("Activar") { app.save.player = true; music.start() }.buttonStyle(Pill(main: true)) }
                     }
                     Spacer(minLength: 0)

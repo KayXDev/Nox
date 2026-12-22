@@ -11,7 +11,7 @@ struct Attachment: Identifiable, Sendable {
     static let images = ["png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp"]
     var mime: String? { Self.images[url.pathExtension.lowercased()] }
 }
-struct ChatError: LocalizedError, Sendable { let errorDescription: String?; init(_ s: String) { errorDescription = s } }
+struct ChatError: LocalizedError, Sendable { let errorDescription: String?; init(_ s: String) { errorDescription = L(s) } }
 
 @MainActor
 final class Chat: ObservableObject {
@@ -28,6 +28,36 @@ final class Chat: ObservableObject {
     var provider: String {
         let p = NoxApp.shared.save.provider
         return p.isEmpty ? (ClaudeCLI.path != nil ? "cli" : "api") : p
+    }
+
+    /// Si el chat va con otro modelo que no es Claude.
+    var other: Provider? { Provider.find(provider).map { var p = $0; p.custom = NoxApp.shared.save.localURL[p.id] ?? ""; return p } }
+    @Published var listed: [String: [String]] = [:]
+    @Published var listNote = ""
+    /// Pide al servicio elegido su lista de modelos y, si no había ninguno elegido, se queda con el primero.
+    func loadModels() {
+        guard let p = other else { listNote = ""; return }
+        listNote = "Leyendo los modelos…"
+        Task {
+            do {
+                let all = try await OpenAILike.models(p)
+                listed[p.id] = all; listNote = all.isEmpty ? "\(p.short) no tiene modelos." : "\(all.count) modelos."
+                if (NoxApp.shared.save.otherModel[p.id] ?? "").isEmpty, let first = all.first { NoxApp.shared.save.otherModel[p.id] = first }
+            } catch { listNote = error.localizedDescription }
+        }
+    }
+    /// Lo que se enseña en la cabecera del chat.
+    var modelLabel: String {
+        if let p = other { let m = NoxApp.shared.save.otherModel[p.id] ?? ""; return m.isEmpty ? p.short : m }
+        return Self.models.first { $0.0 == NoxApp.shared.save.model }?.1 ?? NoxApp.shared.save.model
+    }
+    /// Una sola puerta para preguntar, vaya por donde vaya.
+    nonisolated static func ask(via provider: String, other: Provider?, otherModel: String, history: [Message], files: [Attachment], system: String, model: String, onText: @escaping @Sendable (String) -> Void) async throws {
+        // Las instrucciones van en el idioma de la interfaz, para que conteste en él.
+        let system = LP(system) + (Lang.code == "en" ? "\n\nThe interface is in English: answer in English unless the person writes to you in another language." : "")
+        if let p = other { try await OpenAILike.ask(p, history: history, files: files, system: system, model: otherModel, onText: onText) }
+        else if provider == "cli" { try await ClaudeCLI.ask(history: history, files: files, system: system, model: model, onText: onText) { a, b in Task { @MainActor in Chat.shared.usage = (a, b) } } }
+        else { try await ClaudeAPI.ask(history: history, files: files, system: system, model: model, onText: onText) }
     }
 
     func clear() { task?.cancel(); current = nil; messages = []; files = []; busy = false }
@@ -48,7 +78,7 @@ final class Chat: ObservableObject {
             messages.append(Message(mine: false, text: reply)); NoxApp.shared.feel(.happy, 1.6)
             return
         }
-        let history = messages, name = NoxApp.shared.save.name, model = NoxApp.shared.save.model, viaCLI = provider == "cli"
+        let history = messages, name = NoxApp.shared.save.name, model = NoxApp.shared.save.model, via = provider, other = self.other, otherModel = NoxApp.shared.save.otherModel[provider] ?? ""
         let answer = Message(mine: false, text: ""), id = answer.id
         messages.append(answer)
         current = id; busy = true
@@ -75,13 +105,7 @@ final class Chat: ObservableObject {
             }
             var problem: Error?
             do {
-                if viaCLI {
-                    try await ClaudeCLI.ask(history: history, files: sent, system: system, model: model, onText: { feed.yield($0) }) { a, b in
-                        Task { @MainActor in Chat.shared.usage = (a, b) }
-                    }
-                } else {
-                    try await ClaudeAPI.ask(history: history, files: sent, system: system, model: model) { feed.yield($0) }
-                }
+                try await Chat.ask(via: via, other: other, otherModel: otherModel, history: history, files: sent, system: system, model: model) { feed.yield($0) }
             } catch { problem = error }
             feed.finish(); await reader.value; await writer.value
             if Task.isCancelled { edit(id) { if $0.text.isEmpty { $0.text = "Cancelado." } } }
@@ -99,19 +123,18 @@ final class Chat: ObservableObject {
 
     /// Una pregunta suelta, fuera de la conversación: resúmenes, borradores y dictado.
     static func once(system: String, prompt: String, model: String, limit: Double = 120) async throws -> String {
-        let bag = Bag(), ask = [Message(mine: true, text: prompt)], cli = shared.provider == "cli"
+        let bag = Bag(), ask = [Message(mine: true, text: prompt)], via = shared.provider, other = shared.other, otherModel = NoxApp.shared.save.otherModel[via] ?? ""
         // Con tope de tiempo: un Claude colgado no deja el dictado ni las notas esperando para siempre.
         try await withThrowingTaskGroup(of: Void.self) { g in
             g.addTask {
-                if cli { try await ClaudeCLI.ask(history: ask, files: [], system: system, model: model, onText: { bag.add($0) }) { a, b in Task { @MainActor in Chat.shared.usage = (a, b) } } }
-                else { try await ClaudeAPI.ask(history: ask, files: [], system: system, model: model) { bag.add($0) } }
+                try await Chat.ask(via: via, other: other, otherModel: otherModel, history: ask, files: [], system: system, model: model) { bag.add($0) }
             }
-            g.addTask { try await Task.sleep(for: .seconds(limit)); throw ChatError("Claude tardó demasiado en responder.") }
+            g.addTask { try await Task.sleep(for: .seconds(limit)); throw ChatError("Tardó demasiado en responder.") }
             defer { g.cancelAll() }
             try await g.next()
         }
         let out = bag.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !out.isEmpty else { throw ChatError("Claude no devolvió ninguna respuesta.") }
+        guard !out.isEmpty else { throw ChatError("No llegó ninguna respuesta.") }
         return out
     }
 
@@ -297,18 +320,20 @@ enum ClaudeAPI {
 }
 
 enum Keychain {
-    private static var base: [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "app.nox.notch", kSecAttrAccount as String: "anthropic-api-key"] }
-    static func read() -> String? {
-        var q = base; q[kSecReturnData as String] = true
+    static let claude = "anthropic-api-key"
+    private static func base(_ account: String) -> [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "app.nox.notch", kSecAttrAccount as String: account] }
+    static func read(_ account: String = claude) -> String? {
+        var q = base(account); q[kSecReturnData as String] = true
         var out: AnyObject?
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
         return String(data: d, encoding: .utf8)
     }
-    static var exists: Bool { SecItemCopyMatching(base as CFDictionary, nil) == errSecSuccess }
-    @discardableResult static func write(_ v: String) -> Bool {
-        SecItemDelete(base as CFDictionary)
+    static var exists: Bool { has(claude) }
+    static func has(_ account: String) -> Bool { SecItemCopyMatching(base(account) as CFDictionary, nil) == errSecSuccess }
+    @discardableResult static func write(_ v: String, _ account: String = claude) -> Bool {
+        SecItemDelete(base(account) as CFDictionary)
         if v.isEmpty { return true }
-        var q = base; q[kSecValueData as String] = Data(v.utf8)
+        var q = base(account); q[kSecValueData as String] = Data(v.utf8)
         return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
     }
 }
@@ -316,57 +341,60 @@ enum Keychain {
 /// Órdenes que Nox entiende sin IA. Devuelve nil si la frase es para Claude.
 @MainActor
 enum Commands {
-    static func run(_ raw: String) -> String? {
+    /// Las órdenes se entienden en español y en inglés, sea cual sea el idioma de la interfaz.
+    static func run(_ raw: String) -> String? { answer(raw).map { L($0) } }
+    private static func answer(_ raw: String) -> String? {
         let t = raw.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es")).trimmingCharacters(in: CharacterSet(charactersIn: " .!¡¿?\n"))
         func has(_ p: String) -> [String]? {
             guard let r = try? NSRegularExpression(pattern: "^(?:\(p))$"), let m = r.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) else { return nil }
             return (0..<m.numberOfRanges).map { Range(m.range(at: $0), in: t).map { String(t[$0]) } ?? "" }
         }
         let app = NoxApp.shared
-        if has("recuerdame .+") != nil {
+        if has("(?:recuerdame|remind me) .+") != nil {
             guard let (text, date) = parseReminder(raw) else { return "¿Cuándo te lo recuerdo? Dime, por ejemplo: recuérdame llamar a Ana a las 17:00, o en 20 minutos." }
             app.save.reminders.append(Reminder(text: text, date: date)); app.save.reminders.sort { $0.date < $1.date }
             return "Apuntado: \(text), \(Day.when(date))."
         }
-        if let m = has("(?:caza|a cazar|concentracion|concentrarme|modo concentracion)(?: (?:de |durante )?(\\d{1,3})(?: ?min(?:utos?)?)?)?") {
+        if let m = has("(?:caza|a cazar|concentracion|concentrarme|modo concentracion|hunt|focus|focus mode)(?: (?:de |durante |for )?(\\d{1,3})(?: ?min(?:utos?|utes?)?)?)?") {
             let n = min(180, max(1, Int(m[1]) ?? 25))
             if app.hunting { return "Ya estoy de caza. Puedes hacerme volver desde Inicio." }
             app.hunt(n); return "Salgo de caza \(n) minutos. A por ello."
         }
         // Si no hay ninguna app con ese nombre, puede ser otra orden («abre el correo»).
-        if let m = has("(?:abre|abrir|lanza) (?:la app |la aplicacion )?(.+)"), let url = findApp(m[1]) {
+        if let m = has("(?:abre|abrir|lanza|open|launch) (?:la app |la aplicacion |the app )?(.+)"), let url = findApp(m[1]) {
             NSWorkspace.shared.openApplication(at: url, configuration: .init())
             return "Abriendo \(url.deletingPathExtension().lastPathComponent)."
         }
-        if let m = has("(?:pon (?:el )?)?volumen (?:al? )?(\\d{1,3}) ?%?") { let v = min(100, Int(m[1]) ?? 50); Script.run("set volume output volume \(v)"); return "Volumen al \(v) %." }
-        if has("sube (?:el )?volumen") != nil { Script.run("set volume output volume ((output volume of (get volume settings)) + 12)"); return "Más alto." }
-        if has("baja (?:el )?volumen") != nil { Script.run("set volume output volume ((output volume of (get volume settings)) - 12)"); return "Más bajo." }
-        if has("silencio|silencia(?: el mac)?|mute") != nil { Script.run("set volume with output muted"); return "En silencio." }
-        if let m = has("(?:pon(?:me)? |activa )?(?:el )?modo (oscuro|claro)") {
-            Script.run("tell application \"System Events\" to tell appearance preferences to set dark mode to \(m[1] == "oscuro")")
-            return "Pongo el modo \(m[1]). Si macOS te pide permiso, acéptalo una vez."
+        if let m = has("(?:pon (?:el )?|set (?:the )?)?volumen? (?:al? |to )?(\\d{1,3}) ?%?") { let v = min(100, Int(m[1]) ?? 50); Script.run("set volume output volume \(v)"); return "Volumen al \(v) %." }
+        if has("sube (?:el )?volumen|volume up|louder|turn (?:it |the volume )?up") != nil { Script.run("set volume output volume ((output volume of (get volume settings)) + 12)"); return "Más alto." }
+        if has("baja (?:el )?volumen|volume down|quieter|turn (?:it |the volume )?down") != nil { Script.run("set volume output volume ((output volume of (get volume settings)) - 12)"); return "Más bajo." }
+        if has("silencio|silencia(?: el mac)?|mute(?: the mac)?") != nil { Script.run("set volume with output muted"); return "En silencio." }
+        if let m = has("(?:pon(?:me)? |activa )?(?:el )?modo (oscuro|claro)") ?? has("(?:turn on |switch to |set )?(dark|light) mode") {
+            let dark = m[1] == "oscuro" || m[1] == "dark"
+            Script.run("tell application \"System Events\" to tell appearance preferences to set dark mode to \(dark)")
+            return "Pongo el modo \(dark ? "oscuro" : "claro"). Si macOS te pide permiso, acéptalo una vez."
         }
         let music = Music.shared
         if music.app != nil {
-            if has("(?:pausa|para)(?: la)?(?: musica| cancion)?") != nil { if music.playing { music.toggle() }; return "En pausa." }
-            if has("(?:reanuda|play|reproduce|sigue)(?: la)?(?: musica| cancion)?") != nil { if !music.playing { music.toggle() }; return "Dale." }
-            if has("(?:siguiente|pasa)(?: la)?(?: cancion)?") != nil { music.next(); return "Siguiente." }
-            if has("(?:anterior|vuelve)(?: la)?(?: cancion)?") != nil { music.previous(); return "La anterior." }
-            if has("(?:que (?:suena|cancion es|cancion suena)|como se llama (?:esta|la) cancion)") != nil { return music.artist.isEmpty ? "Suena \(music.title)." : "Suena \(music.title), de \(music.artist)." }
+            if has("(?:pausa|para|pause|stop)(?: la| the)?(?: musica| cancion| music| song)?") != nil { if music.playing { music.toggle() }; return "En pausa." }
+            if has("(?:reanuda|play|reproduce|sigue|resume)(?: la| the)?(?: musica| cancion| music| song)?") != nil { if !music.playing { music.toggle() }; return "Dale." }
+            if has("(?:siguiente|pasa|next|skip)(?: la| the)?(?: cancion| song| track)?") != nil { music.next(); return "Siguiente." }
+            if has("(?:anterior|vuelve|previous|back)(?: la| the)?(?: cancion| song| track)?") != nil { music.previous(); return "La anterior." }
+            if has("(?:que (?:suena|cancion es|cancion suena)|como se llama (?:esta|la) cancion|what(?:'s| is) (?:playing|this song)|what song is (?:this|playing))") != nil { return music.artist.isEmpty ? "Suena \(music.title)." : "Suena \(music.title), de \(music.artist)." }
         }
         if let m = try? NSRegularExpression(pattern: "^\\s*(?:manda (?:un )?|abre )?whatsapp[:,]?\\s+(.+)$", options: [.caseInsensitive, .dotMatchesLineSeparators]).firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)), let r = Range(m.range(at: 1), in: raw) {
             guard let url = whatsapp(String(raw[r])), NSWorkspace.shared.urlForApplication(toOpen: url) != nil else { return "No encuentro WhatsApp en este Mac." }
             NSWorkspace.shared.open(url); return "Te abro WhatsApp con el mensaje escrito. Elige a quién y envíalo tú."
         }
-        if has("(?:toma|empieza a tomar|graba) (?:las )?notas(?: de (?:la|esta) (?:llamada|reunion))?") != nil { app.show(.voice); Recorder.shared.start(); return "Empiezo a tomar notas. Avisa a los demás de que transcribes la llamada." }
-        if has("(?:mira |abre |ver )?(?:mi |el )?correo") != nil { app.show(.mail); return "Aquí tienes tu correo." }
-        if has("ordena(?: mis| las)? descargas") != nil { app.show(.files); Files.shared.plan(); return "Te enseño el plan en Archivos. No muevo nada hasta que lo apruebes." }
-        if has("buen[oa]s dias|(?:dame |hazme |ponme )?(?:el |mi |un )?resumen(?: de hoy| del dia| de la manana)?") != nil {
+        if has("(?:toma|empieza a tomar|graba) (?:las )?notas(?: de (?:la|esta) (?:llamada|reunion))?|(?:take|start taking|record) (?:call |meeting )?notes(?: (?:of|for|on) (?:the|this) (?:call|meeting))?") != nil { app.show(.voice); Recorder.shared.start(); return "Empiezo a tomar notas. Avisa a los demás de que transcribes la llamada." }
+        if has("(?:mira |abre |ver )?(?:mi |el )?correo|(?:check |show )?(?:my |the )?(?:mail|email|inbox)") != nil { app.show(.mail); return "Aquí tienes tu correo." }
+        if has("ordena(?: mis| las)? descargas|(?:sort|tidy|tidy up|organi[sz]e|clean up)(?: my| the)? downloads") != nil { app.show(.files); Files.shared.plan(); return "Te enseño el plan en Archivos. No muevo nada hasta que lo apruebes." }
+        if has("buen[oa]s dias|(?:dame |hazme |ponme )?(?:el |mi |un )?resumen(?: de hoy| del dia| de la manana)?|good morning|(?:give me |show me )?(?:the |my |a )?(?:summary|briefing)(?: (?:of|for) today| of the day)?") != nil {
             let m = Morning.shared; m.show(); return m.brief.empty ? "Aquí tienes tu día." : m.brief.told
         }
-        if let m = has("busca (?:en )?(?:mis |las )?sesiones(?: de claude)?(?: sobre| de)? (.+)") { app.show(.agents); Memory.shared.show(m[1]); return "Esto es lo que encuentro en tus sesiones." }
-        if has("(?:como esta|que tal)(?: mi| el)? mac|estado(?: del mac)?|bateria") != nil { return MacInfo.shared.summary }
-        if has("(?:que tengo|agenda|mi agenda)(?: para)?(?: hoy| manana)?") != nil { return Day.shared.summary(tomorrow: t.contains("manana")) }
+        if let m = has("busca (?:en )?(?:mis |las )?sesiones(?: de claude)?(?: sobre| de)? (.+)") ?? has("search (?:in )?(?:my |the )?(?:claude )?sessions(?: for| about)? (.+)") { app.show(.agents); Memory.shared.show(m[1]); return "Esto es lo que encuentro en tus sesiones." }
+        if has("(?:como esta|que tal)(?: mi| el)? mac|estado(?: del mac)?|bateria|how(?:'s| is) (?:my |the )?mac(?: doing)?|mac status|battery") != nil { return MacInfo.shared.summary }
+        if has("(?:que tengo|agenda|mi agenda)(?: para)?(?: hoy| manana)?|(?:what do i have|what(?:'s| is) on|agenda|my agenda|schedule|my schedule)(?: for)?(?: today| tomorrow)?") != nil { return Day.shared.summary(tomorrow: t.contains("manana") || t.contains("tomorrow")) }
         return nil
     }
 
@@ -375,7 +403,7 @@ enum Commands {
         return text.addingPercentEncoding(withAllowedCharacters: ok).flatMap { URL(string: "whatsapp://send?text=" + $0) }
     }
     static func findApp(_ name: String) -> URL? {
-        let want = name.replacingOccurrences(of: "^(el|la|los|las) ", with: "", options: .regularExpression)
+        let want = name.replacingOccurrences(of: "^(el|la|los|las|the) ", with: "", options: .regularExpression)
         var all: [URL] = []
         for dir in ["/Applications", "/System/Applications", "/System/Applications/Utilities", "/Applications/Utilities", NSHomeDirectory() + "/Applications", "/System/Cryptexes/App/System/Applications", "/System/Library/CoreServices"] {
             all += ((try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: dir), includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "app" }
@@ -393,17 +421,18 @@ enum Commands {
             let g = (0..<m.numberOfRanges).map { Range(m.range(at: $0), in: s).map { String(s[$0]) } ?? "" }
             s.replaceSubrange(all, with: " "); return g
         }
-        _ = take("^recu[eé]rdame\\s+(?:que\\s+)?")
+        _ = take("^(?:recu[eé]rdame\\s+(?:que\\s+)?|remind me\\s+(?:to\\s+|that\\s+)?)")
         var date: Date?
-        if let m = take("\\b(?:en|dentro de)\\s+(\\d{1,3}|una?|media)\\s*(minutos?|min|horas?|h|d[ií]as?)\\b") {
-            let n = Double(m[1]) ?? (m[1].lowercased() == "media" ? 0.5 : 1), u = m[2].lowercased()
+        if let m = take("\\b(?:en|dentro de|in)\\s+(\\d{1,3}|una?|media|half an|an?)\\s*(minutos?|minutes?|min|horas?|hours?|h|d[ií]as?|days?)\\b") {
+            let n = Double(m[1]) ?? (["media", "half an"].contains(m[1].lowercased()) ? 0.5 : 1), u = m[2].lowercased()
             date = now.addingTimeInterval(n * (u.hasPrefix("m") ? 60 : u.hasPrefix("h") ? 3600 : 86400))
         } else {
             let cal = Calendar.current
             // La hora va primero para no confundir "8 de la mañana" con "mañana".
-            let time = take("\\ba\\s+las?\\s+(\\d{1,2})(?:[:.h](\\d{2}))?(?:\\s*(?:(?:de|por)\\s+la\\s+(ma[ñn]ana|tarde|noche)|(am|pm)))?\\b")
-            let part = take("\\bpor\\s+la\\s+(ma[ñn]ana|tarde|noche)\\b")?[1].lowercased() ?? ""
-            let ahead = take("\\b(pasado\\s+)?ma[ñn]ana\\b").map { $0[1].isEmpty ? 1 : 2 }
+            let time = take("\\b(?:a\\s+las?|at)\\s+(\\d{1,2})(?:[:.h](\\d{2}))?(?:\\s*(?:(?:de|por)\\s+la\\s+(ma[ñn]ana|tarde|noche)|(am|pm)))?\\b")
+            let part = take("\\bpor\\s+la\\s+(ma[ñn]ana|tarde|noche)\\b")?[1].lowercased()
+                ?? take("\\b(?:in the|this)\\s+(morning|afternoon|evening)\\b").map { ["afternoon": "tarde", "evening": "noche"][$0[1].lowercased()] ?? "" } ?? ""
+            let ahead = (take("\\b(pasado\\s+)?ma[ñn]ana\\b") ?? take("\\b(the day after\\s+)?tomorrow\\b")).map { $0[1].isEmpty ? 1 : 2 }
             if let m = time {
                 var h = Int(m[1]) ?? 0; let min = Int(m[2]) ?? 0
                 let half = (m[3] + m[4]).lowercased() + part

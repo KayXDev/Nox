@@ -48,13 +48,13 @@ struct ClosetView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     title("Color")
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 8), spacing: 5) {
-                        ForEach(Skin.all) { s in tile(s.name, on: app.save.skin == s.id, skin: s, wears: "none", height: 28) { app.save.skin = s.id } }
+                        ForEach(Skin.all) { s in tile(L(s.name), on: app.save.skin == s.id, skin: s, wears: "none", height: 28) { app.save.skin = s.id } }
                     }
                     ForEach(Place.allCases, id: \.self) { p in
                         title(p.rawValue).padding(.top, 4)
                         LazyVGrid(columns: grid, spacing: 5) {
                             ForEach(Outfit.all.filter { $0.place == p }) { o in
-                                tile(o.name, on: worn.contains(o.id), skin: .find(app.save.skin), wears: o.id, level: o.level > app.save.level && !worn.contains(o.id) ? o.level : nil) { app.save.outfit = Outfit.toggle(o.id, in: app.save.outfit) }
+                                tile(L(o.name), on: worn.contains(o.id), skin: .find(app.save.skin), wears: o.id, level: o.level > app.save.level && !worn.contains(o.id) ? o.level : nil) { app.save.outfit = Outfit.toggle(o.id, in: app.save.outfit) }
                             }
                         }
                     }
@@ -62,7 +62,7 @@ struct ClosetView: View {
             }
         }.animation(Ease.quick, value: app.save.outfit).animation(Ease.quick, value: app.save.skin)
     }
-    private func title(_ t: String) -> some View { Text(t).font(.system(size: 11, weight: .semibold)).foregroundStyle(soft) }
+    private func title(_ t: String) -> some View { Text(L(t)).font(.system(size: 11, weight: .semibold)).foregroundStyle(soft) }
     private func tile(_ name: String, on: Bool, skin: Skin, wears: String, level: Int? = nil, height: CGFloat = 44, act: @escaping () -> Void) -> some View {
         Button(action: act) {
             Canvas { g, s in NoxArt(t: 2.3, skin: skin, outfit: wears, pose: Pose()).draw(g, s) }.frame(height: height).opacity(level == nil ? 1 : 0.3)
@@ -70,6 +70,6 @@ struct ClosetView: View {
                 .overlay(alignment: .bottom) { if let level { Text("Nivel \(level)").font(.system(size: 10, weight: .semibold)).padding(.horizontal, 5).padding(.vertical, 1).background(Capsule().fill(.black.opacity(0.7))).padding(.bottom, 3) } }
                 .background(RoundedRectangle(cornerRadius: 11).fill(hex(0x212228)))
                 .overlay { RoundedRectangle(cornerRadius: 11).strokeBorder(on ? .white : .clear, lineWidth: 1.5) }
-        }.buttonStyle(Press()).disabled(level != nil).help(level.map { "\(name): se desbloquea en el nivel \($0)" } ?? name).accessibilityLabel(name + (level.map { ", nivel \($0)" } ?? "")).accessibilityAddTraits(on ? .isSelected : [])
+        }.buttonStyle(Press()).disabled(level != nil).help(L(level.map { "\(name): se desbloquea en el nivel \($0)" } ?? name)).accessibilityLabel(L(name + (level.map { ", nivel \($0)" } ?? ""))).accessibilityAddTraits(on ? .isSelected : [])
     }
 }

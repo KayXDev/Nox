@@ -10,7 +10,7 @@ final class Permits: ObservableObject {
         case mic, paste, screen, calendar, terminal, mail
         var id: String { rawValue }
         var name: String { ["mic": "Micrófono", "paste": "Accesibilidad", "screen": "Grabación de pantalla y audio", "calendar": "Calendario", "terminal": "Controlar Terminal", "mail": "Controlar Mail"][rawValue]! }
-        var why: String { ["mic": "Para dictar, tomar notas de llamadas y oírte decir «Oye Nox».", "paste": "Para pegar lo que dictas en la app que tengas delante.", "screen": "Para oír a los demás en una llamada. Nox no guarda imágenes de tu pantalla.",
+        var why: String { ["mic": "Para dictar, tomar notas de llamadas y oírte decir «Oye Nox».", "paste": "Para pegar lo que dictas en la app que tengas delante.", "screen": "Para oír a los demás en una llamada y para pasarle al chat la ventana a la que arrastres a Nox. Solo hace esa foto cuando tú lo sueltas ahí.",
                            "calendar": "Para avisarte antes de tus reuniones.", "terminal": "Para llevarte a la pestaña de cada sesión.", "mail": "Para leer y resumir tu correo."][rawValue]! }
         var icon: String { ["mic": "mic.fill", "paste": "accessibility", "screen": "rectangle.inset.filled.badge.record", "calendar": "calendar", "terminal": "terminal.fill", "mail": "envelope.fill"][rawValue]! }
         var pane: String { ["mic": "Microphone", "paste": "Accessibility", "screen": "ScreenCapture", "calendar": "Calendars", "terminal": "Automation", "mail": "Automation"][rawValue]! }
@@ -77,8 +77,8 @@ struct PermitsSection: View {
                     case .later: Text("Se pide al usarlo").foregroundStyle(.secondary)
                     }
                 } label: {
-                    Label(k.name, systemImage: k.icon)
-                    Text(k.why)
+                    Label(L(k.name), systemImage: k.icon)
+                    Text(L(k.why))
                     if s == .no, k.sticky, m.tried.contains(k) { Text("Si Nox ya sale activado en la lista, quítalo con «−», vuelve a añadirlo y pulsa Reabrir Nox.").foregroundStyle(.orange) }
                 }
             }

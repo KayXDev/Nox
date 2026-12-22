@@ -194,7 +194,7 @@ final class Memory: ObservableObject {
     }
     /// Los trozos que se le mandan a Claude: solo lo que coincide, nunca el historial entero.
     static func pieces(_ hits: [Hit], _ pasts: [Past], _ words: [String]) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "es"); f.dateFormat = "d 'de' MMMM 'de' yyyy"
+        let f = DateFormatter(); f.locale = Lang.locale; f.dateFormat = Lang.pick("d 'de' MMMM 'de' yyyy", "MMMM d, yyyy")
         return hits.prefix(8).compactMap { h -> String? in
             guard let p = pasts.first(where: { $0.id == h.id }), let i = h.turn else { return nil }
             // Lo que coincide y su contexto inmediato.
@@ -257,11 +257,11 @@ struct MemoryView: View {
             if !m.answer.isEmpty || m.asking {
                 HStack(alignment: .top, spacing: 10) {
                     Hero(mood: m.asking ? .think : .happy, width: 46, height: 42, badge: false)
-                    ScrollView { Text(m.asking ? "Leyendo tus sesiones…" : m.answer).font(.system(size: 12.5)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: m.asking ? 42 : 84).fixedSize(horizontal: false, vertical: true)
+                    ScrollView { Text(L(m.asking ? "Leyendo tus sesiones…" : m.answer)).font(.system(size: 12.5)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: m.asking ? 42 : 84).fixedSize(horizontal: false, vertical: true)
                 }.padding(9).background(RoundedRectangle(cornerRadius: 12).fill(raised)).transition(.soft(y: -6, scale: 1))
             }
             if m.hits.isEmpty {
-                Text(m.loading ? "Leyendo tus sesiones…" : m.pasts.isEmpty ? "Aún no hay sesiones de Claude Code en este Mac." : "No encuentro nada con esas palabras.").font(.system(size: 12.5)).foregroundStyle(soft)
+                Text(L(m.loading ? "Leyendo tus sesiones…" : m.pasts.isEmpty ? "Aún no hay sesiones de Claude Code en este Mac." : "No encuentro nada con esas palabras.")).font(.system(size: 12.5)).foregroundStyle(soft)
                 Spacer(minLength: 0)
             } else {
                 ScrollView { LazyVStack(spacing: 2) { ForEach(m.hits) { h in if let p = m.past(h.id) {
@@ -287,9 +287,9 @@ struct MemoryView: View {
     }
     static func when(_ d: Date) -> String {
         let c = Calendar.current
-        if c.isDateInToday(d) { return "hoy" }
-        if c.isDateInYesterday(d) { return "ayer" }
-        let f = DateFormatter(); f.locale = Locale(identifier: "es"); f.dateFormat = c.isDate(d, equalTo: Date(), toGranularity: .year) ? "d MMM" : "d MMM yyyy"
+        if c.isDateInToday(d) { return L("hoy") }
+        if c.isDateInYesterday(d) { return L("ayer") }
+        let f = DateFormatter(); f.locale = Lang.locale; f.dateFormat = c.isDate(d, equalTo: Date(), toGranularity: .year) ? Lang.pick("d MMM", "MMM d") : Lang.pick("d MMM yyyy", "MMM d, yyyy")
         return f.string(from: d)
     }
     /// Resalta lo que buscabas.
@@ -316,13 +316,13 @@ struct PastView: View {
                     Text("\(past.folder), \(MemoryView.when(past.date))").font(.system(size: 11)).foregroundStyle(soft).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                Button(way == .code ? "Seguir en VS Code" : way == .claude ? "Seguir en Claude" : "Copiar para seguirla") { m.resume(past) }.buttonStyle(Pill(main: true)).fixedSize()
+                Button(L(way == .code ? "Seguir en VS Code" : way == .claude ? "Seguir en Claude" : "Copiar para seguirla")) { m.resume(past) }.buttonStyle(Pill(main: true)).fixedSize()
             }
             ScrollViewReader { proxy in
                 ScrollView { LazyVStack(alignment: .leading, spacing: 9) { ForEach(a...b, id: \.self) { i in
                     let t = past.turns[i], long = t.text.count > 1800
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(t.mine ? "Tú" : "Claude").font(.system(size: 11, weight: .semibold)).foregroundStyle(t.mine ? hex(0x8DC3F6) : faint)
+                        Text(L(t.mine ? "Tú" : "Claude")).font(.system(size: 11, weight: .semibold)).foregroundStyle(t.mine ? hex(0x8DC3F6) : faint)
                         Text(MemoryView.mark(long ? History.cut(t.text, m.words, 1800) : t.text, m.words, base: .white.opacity(0.88))).font(.system(size: 12.5)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     }.padding(8).frame(maxWidth: .infinity, alignment: .leading).background(RoundedRectangle(cornerRadius: 11).fill(i == turn ? raised : .clear)).id(i)
                 } } }.onAppear { DispatchQueue.main.async { proxy.scrollTo(at, anchor: .top) } }

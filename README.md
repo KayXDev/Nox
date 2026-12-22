@@ -24,25 +24,28 @@
 
 Nox hides behind the notch while nothing is happening. Move the pointer up and it peeks out; click and it opens into a small panel with your agents, your chat with Claude, your calendar, your music and more. Move away and it closes by itself.
 
-It is a native Swift app with no dependencies, no account and no server of its own. The interface and the voice commands are in Spanish for now.
+It is a native Swift app with no dependencies, no account and no server of its own. The interface is available in English and Spanish, and the built-in commands understand both.
 
 ## Features
 
 | | |
 |---|---|
-| **Coding agents** | Follow the steps, changes, plans and questions of your Claude Code, Codex and Gemini CLI sessions, and answer Claude Code and Codex permission requests without leaving what you are doing. |
+| **Coding agents** | Follow the steps, changes, plans and questions of your Claude Code, Codex, Gemini CLI, Cursor, Copilot CLI, Antigravity, Hermes, Muse Code, OpenCode and Amp sessions. Answer Claude Code and Codex permission requests without leaving what you are doing, and see how much of your Codex plan you have used. |
 | **Live code** | While an agent edits, see the lines it adds and removes, whether it uses its own tools or a shell command. Pin the panel to keep it open. |
 | **Reply and start tasks** | Reply to a Claude Code session or prepare a new task in one of your projects, or on files you drop on the notch. Nothing is sent until you press Return. |
 | **Session search** | Search everything you have discussed with Claude Code, by words or with a question, and continue that session in Claude or VS Code. |
-| **Chat** | Talk to Claude with your own plan through Claude Code, or with an API key kept in the Keychain. It reads text, PDF, Word documents and images. |
+| **Chat** | Talk to Claude with your own plan through Claude Code or with an API key, or pick OpenAI, Gemini, DeepSeek or a local model in Ollama or LM Studio. Keys stay in the Keychain. It reads text, PDF, Word documents and images. |
+| **A window as context** | Drag Nox from the home screen onto any window to attach a picture of it to the chat. |
 | **Morning summary** | Your meetings, reminders, unread mail and what your agents did, the first time you use your Mac each morning. |
-| **Dictation and call notes** | Dictate into any app, with your own dictionary of names and saved phrases. Nox can also transcribe a call and summarize it. |
-| **“Oye Nox”** | A wake word for hands-free commands and questions, answered aloud. Off by default. |
+| **Dictation and call notes** | Dictate into any app, offline, in any language your Mac can transcribe, with your own dictionary of names and saved phrases. Paste it as is, polished, translated or turned into a prompt, and see your words, time saved and streak. Nox can also transcribe a call and summarize it. |
+| **“Hey Nox”** | A wake word (“Oye Nox” in Spanish) for hands-free commands and questions, answered aloud. Off by default. |
 | **Your day** | The whole month with your events and reminders, a reminder before each meeting, and quick notes such as `dentista a las 17:00`. |
 | **Music** | Whatever is playing in any app, the browser included, with play, skip, seek and volume. |
-| **Mail and GitHub** | Summaries of your Apple Mail inbox and reply drafts, and your pull requests and review requests. Nox never sends or changes anything by itself. |
+| **Mail and GitHub** | Summaries of your Apple Mail inbox, reply drafts, and your own rules to mark messages as read or flag them, with undo. Your pull requests and review requests. Nox never sends, moves or deletes mail. |
+| **Telegram** | Get a message from your own bot when an agent finishes, fails or is waiting for you. Notifications only: permissions are still approved on the Mac. |
 | **Files** | Drop files on the notch to keep them at hand, ask about them or send them to the Trash, and tidy your Downloads folder, with undo. |
 | **Full-screen friendly** | Over a full-screen app or game, opening Nox and pressing its buttons does not take the keyboard away from it. |
+| **Updates** | Nox tells you when there is a new version and installs it with one click. |
 | **A pet, too** | Nox levels up, eats, hunts fireflies and brings things back. Dress it with 16 colors and 28 accessories, up to seven at a time. |
 
 ### See it in action
@@ -72,6 +75,15 @@ It is a native Swift app with no dependencies, no account and no server of its o
 2. Open it and drag **Nox** onto **Applications**.
 3. Open Nox. macOS blocks Nox the first time because it is not notarized by Apple. Go to **System Settings → Privacy & Security**, **scroll almost all the way to the bottom** and click **Open Anyway**. You only need to do this once.
 
+Or with [Homebrew](https://brew.sh):
+
+```bash
+brew tap kayxdev/nox https://github.com/KayXDev/Nox
+brew install --cask kayxdev/nox/nox
+```
+
+From then on Nox checks GitHub for new versions and offers to install them; you can turn that off in Settings.
+
 **Requirements:** a Mac with Apple silicon and macOS 26 or later.
 
 ## Usage
@@ -88,26 +100,28 @@ It is a native Swift app with no dependencies, no account and no server of its o
 | **Control + Option + N** | Open the chat |
 | **Control + Option + D** | Dictate into the app in front: press, speak and press again, or hold it while you speak |
 
-Both shortcuts can be changed in Settings, which you open from the gear in the panel.
+Both shortcuts can be changed in Settings, which you open from the gear in the panel. Settings has a search field, a language picker (your Mac's language, English or Spanish) and an option to keep Nox in the Dock.
 
 ### Connecting your agents
 
-Open Settings and click **Conectar** next to Claude Code, Codex or Gemini. Nox adds its hooks to that agent's settings and keeps a copy of the file as it was. Codex also asks you to trust the hooks with `/hooks`.
+Open Settings and click **Connect** next to an agent. Nox adds its hooks to that agent's settings and keeps a copy of the file as it was. Codex also asks you to trust the hooks with `/hooks`.
+
+Permission requests can be answered from the notch for Claude Code and Codex. The other agents are watch-only: you see what they do and still approve in their own window. The OpenCode and Amp integrations are small plugins and are experimental.
 
 ### Commands without AI
 
-Nox handles these itself, in the chat or by voice, without sending anything to Claude:
+Nox handles these itself, in the chat or by voice, without sending anything to a model. They work in English and in Spanish:
 
 | Command | Result |
 |---|---|
-| `abre Safari` | Opens an app |
-| `recuérdame llamar a Ana a las 17:00` | Adds a reminder |
-| `caza 25` | Starts a 25-minute focus session |
-| `volumen 40` · `modo oscuro` | Changes the volume or the appearance |
-| `¿cómo está mi Mac?` | Battery, processor, memory and free space |
-| `¿qué tengo mañana?` · `resumen de hoy` | Your calendar, or the summary of the day |
-| `ordena mis descargas` | Proposes a plan for your Downloads folder and waits for your approval |
-| `busca en mis sesiones envío` | Searches your Claude Code sessions |
+| `open Safari` · `abre Safari` | Opens an app |
+| `remind me to call Ana at 5pm` · `recuérdame llamar a Ana a las 17:00` | Adds a reminder |
+| `focus for 25 minutes` · `caza 25` | Starts a 25-minute focus session |
+| `volume 40` · `dark mode` · `volumen 40` · `modo oscuro` | Changes the volume or the appearance |
+| `how is my Mac?` · `¿cómo está mi Mac?` | Battery, processor, memory and free space |
+| `what's on tomorrow?` · `summary` · `¿qué tengo mañana?` · `resumen de hoy` | Your calendar, or the summary of the day |
+| `sort my downloads` · `ordena mis descargas` | Proposes a plan for your Downloads folder and waits for your approval |
+| `search my sessions for shipping` · `busca en mis sesiones envío` | Searches your Claude Code sessions |
 
 ### Permissions
 
@@ -115,19 +129,22 @@ All of them are optional: without one, only the feature next to it stops working
 
 | Permission | Used for |
 |---|---|
-| Microphone and Speech Recognition | Dictation, call notes and “Oye Nox” |
+| Microphone and Speech Recognition | Dictation, call notes and “Hey Nox” |
 | Accessibility | Pasting what you dictate into the app in front |
-| Screen & System Audio Recording | Hearing the other people on a call. Nox saves no images of your screen. |
+| Screen & System Audio Recording | Hearing the other people on a call, and taking a picture of the window you drag Nox onto. It takes no other pictures of your screen. |
 | Calendar | Reminders before your meetings |
 | Automation (Terminal, Mail) | Jumping to the tab of each session, and reading your mail |
 
 ## Privacy
 
 - Everything Nox stores is in `~/Library/Application Support/Nox`.
-- Your voice is transcribed on your Mac and the audio is never saved. With “Oye Nox” on, what it hears is turned into text on the Mac and forgotten; only what you ask after calling it can leave.
+- Your voice is transcribed on your Mac and the audio is never saved. With “Hey Nox” on, what it hears is turned into text on the Mac and forgotten; only what you ask after calling it can leave.
 - Session search and the morning summary read your Claude Code conversations in memory. Nox keeps no copy of them.
 - To show what a shell command changed, the hook keeps a temporary copy of the project's text files (up to 4,000 files under 300 KB, no hidden files or keys) and deletes it when the session ends.
-- Anthropic receives what you write to Claude, the files you attach, the emails you ask it to summarize or answer, the text of a call when you ask for its summary, and your dictation if you turn on polishing. Saved words and phrases are masked first.
+- The model you choose for the chat (Claude by default) receives what you write, the files and window pictures you attach, the emails you ask it to summarize or answer, the text of a call when you ask for its summary, and your dictation if you turn on polishing, translation or prompt mode. Saved words and phrases are masked first. With Ollama or LM Studio none of this leaves your Mac.
+- Mail rules only mark messages as read or flag them. Nox never sends, moves or deletes mail.
+- With Telegram connected, your bot receives the project name, the agent and what happened (finished, failed, waiting), never code or what the agent wrote. The token is kept in the Keychain.
+- To look for new versions, Nox asks GitHub for the latest release of this repository. It only installs a `Nox.dmg` from these releases that is signed like the copy you already have.
 - GitHub is read through your own `gh` session.
 
 ## FAQ
@@ -135,19 +152,19 @@ All of them are optional: without one, only the feature next to it stops working
 <details>
 <summary><b>I can't see Nox</b></summary>
 <br>
-It hides behind the notch while nothing is happening. Move the pointer to the notch, or turn off <b>Esconderse cuando no pasa nada</b> in Settings to keep it visible.
+It hides behind the notch while nothing is happening. Move the pointer to the notch, or turn off <b>Hide when nothing's going on</b> in Settings to keep it visible.
 </details>
 
 <details>
-<summary><b>Is it available in English?</b></summary>
+<summary><b>Which languages does it speak?</b></summary>
 <br>
-Not yet. The interface, the built-in commands and the wake word are in Spanish. Claude answers in whatever language you write to it.
+The interface is in English and Spanish: it follows your Mac's language, and you can change it in Settings. The built-in commands and the wake word work in both. Dictation works in every language your Mac can transcribe on-device; choose it in Settings. The model answers in whatever language you write to it.
 </details>
 
 <details>
 <summary><b>The voice sounds robotic</b></summary>
 <br>
-Nox uses the best Spanish voice installed on your Mac, and a new Mac only has the basic ones. Go to System Settings → Accessibility → Spoken Content, open the system voice list and download an <b>enhanced</b> or <b>premium</b> Spanish voice. Nox picks it up by itself. Siri voices are not available to other apps.
+Nox uses the best voice installed on your Mac for the interface language, and a new Mac only has the basic ones. Go to System Settings → Accessibility → Spoken Content, open the system voice list and download an <b>enhanced</b> or <b>premium</b> voice in that language. Nox picks it up by itself. Siri voices are not available to other apps.
 </details>
 
 <details>
@@ -180,7 +197,8 @@ open build/Nox.app
 |---|---|
 | `./firma.sh` | Creates the local signing certificate. Run it once. |
 | `./build.sh` | Builds `build/Nox.app`, including its icon, and signs it |
-| `./dmg.sh` | Wraps the built app in `Nox.dmg` |
+| `./dmg.sh` | Wraps the built app in `Nox.dmg` and updates the Homebrew cask in `Casks/nox.rb` |
+| `python3 Lang/strings.py` | Regenerates the English strings from `Lang/en.json` after you add or change a text |
 
 The tests are built into the app. Always point them at temporary folders so they never touch your own data:
 
@@ -201,15 +219,16 @@ NOX_HOME=$D NOX_CLAUDE_SETTINGS=$D/s.json $N --tour "$D/tour.mp4"              #
 |---|---|
 | `App/Island.swift`, `Views.swift`, `Motion.swift` | The notch window, its screens and its transitions |
 | `App/Character.swift`, `Closet.swift`, `Loop.swift` | Nox itself, drawn in code with no image files, and its wardrobe |
-| `App/Agents.swift`, `Diff.swift`, `Talk.swift`, `Terminal.swift` | Agent sessions, live code changes, replies and new tasks |
-| `App/Chat.swift`, `Memory.swift`, `Morning.swift` | Chat with Claude, session search and the morning summary |
+| `App/Agents.swift`, `Diff.swift`, `Talk.swift`, `Terminal.swift`, `Codex.swift` | Agent sessions, live code changes, replies, new tasks and plan usage |
+| `App/Chat.swift`, `Llm.swift`, `Carry.swift`, `Memory.swift`, `Morning.swift` | Chat with Claude and other models, a window as context, session search and the morning summary |
 | `App/Voice.swift`, `Ear.swift`, `Words.swift` | Dictation, call notes, the wake word and the dictionary |
-| `App/Mac.swift`, `Month.swift`, `Music.swift`, `Services.swift` | System, calendar, files, music, Mail and GitHub |
+| `App/Mac.swift`, `Month.swift`, `Music.swift`, `Services.swift`, `Telegram.swift` | System, calendar, files, music, Mail, GitHub and Telegram |
 | `App/Model.swift`, `Settings.swift`, `Permits.swift`, `Keys.swift` | State, settings, permissions and shortcuts |
-| `App/Main.swift` | Startup, menu and the built-in test modes |
+| `App/Main.swift`, `Update.swift` | Startup, menu, updates and the built-in test modes |
+| `App/Lang.swift`, `Lang/` | The interface language: Spanish lives in the code, English in `Lang/en.json` |
 | `Hook/` | `nox-hook`, which carries agent events to Nox over a local socket |
 
-The code and its comments are in Spanish.
+The code and its comments are in Spanish. A text shown on screen is written in Spanish in the code and looked up in `Lang/en.json`; a text missing there is simply shown in Spanish.
 
 ## Feedback
 

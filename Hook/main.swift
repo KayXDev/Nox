@@ -1,15 +1,18 @@
-// nox-hook: lleva los eventos de Claude Code, Codex y Gemini a Nox por un socket local.
+// nox-hook: lleva los eventos de Claude Code, Codex, Gemini y los demás agentes a Nox por un socket local.
 // Si Nox no está abierto termina sin decidir nada, y el agente sigue como siempre.
 import Foundation
 
 let args = CommandLine.arguments
 let agent = args.firstIndex(of: "--agent").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } ?? "claude"
+/// Hay agentes que no dicen en el mensaje qué evento es: se lo pone Nox al conectarlos.
+let given = args.firstIndex(of: "--event").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+/// Lo que se contesta cuando Nox no opina. Algunos esperan siempre un JSON; vacío significa «sin opinión».
+var silent = ["gemini", "antigravity"].contains(agent) ? "{}" : ""
 
 let listening = args.contains("--listen")
 
 func quit() -> Never {
-    // Gemini espera siempre un JSON; vacío significa «sin opinión».
-    if agent == "gemini" { FileHandle.standardOutput.write(Data("{}".utf8)) }
+    if !silent.isEmpty { FileHandle.standardOutput.write(Data(silent.utf8)) }
     exit(0)
 }
 
@@ -18,14 +21,78 @@ if env["NOX_IGNORE"] != nil { quit() }
 signal(SIGPIPE, SIG_IGN)
 
 let input = FileHandle.standardInput.readDataToEndOfFile()
-guard var event = (try? JSONSerialization.jsonObject(with: input)) as? [String: Any],
-      let name = event["hook_event_name"] as? String else { quit() }
+guard var event = (try? JSONSerialization.jsonObject(with: input)) as? [String: Any] else { quit() }
+
+/// Los demás agentes cuentan lo mismo con otras palabras: aquí se pasa todo a las de Claude Code.
+/// De ellos Nox solo mira: nunca contesta a un permiso ni cambia lo que hacen.
+func foreign(_ e: [String: Any]) -> [String: Any]? {
+    func s(_ d: [String: Any], _ keys: String...) -> String { for k in keys { if let v = d[k] as? String, !v.isEmpty { return v } }; return "" }
+    let raw = given ?? s(e, "hook_event_name", "hookEventName")
+    if agent == "cursor", raw == "beforeSubmitPrompt" { silent = #"{"continue":true}"# }
+    let names = [
+        "sessionStart": "SessionStart", "sessionEnd": "SessionEnd", "beforeSubmitPrompt": "UserPromptSubmit", "postToolUse": "PostToolUse",
+        "postToolUseFailure": "PostToolUseFailure", "afterFileEdit": "PostToolUse", "stop": "Stop",                                   // Cursor
+        "userPromptSubmitted": "UserPromptSubmit", "preToolUse": "PreToolUse", "agentStop": "Stop", "notification": "Notification",    // Copilot
+        "PreInvocation": "UserPromptSubmit",                                                                                           // Antigravity
+        "on_session_start": "SessionStart", "on_session_end": "SessionEnd", "pre_tool_call": "PreToolUse", "post_tool_call": "PostToolUse", "pre_llm_call": "UserPromptSubmit",   // Hermes
+    ]
+    let name = names[raw] ?? raw
+    guard !name.isEmpty else { return nil }
+    let call = e["toolCall"] as? [String: Any] ?? [:]
+    var tool = s(e, "tool_name", "toolName"); if tool.isEmpty { tool = s(call, "name") }
+    var input = e["tool_input"] as? [String: Any] ?? e["toolInput"] as? [String: Any] ?? e["toolArgs"] as? [String: Any] ?? call["args"] as? [String: Any] ?? [:]
+    if input.isEmpty, let t = e["toolArgs"] as? String, let o = (try? JSONSerialization.jsonObject(with: Data(t.utf8))) as? [String: Any] { input = o }
+    if raw == "afterFileEdit" { tool = "MultiEdit"; input = ["file_path": s(e, "file_path"), "edits": e["edits"] as? [[String: Any]] ?? []] }
+    // En Cursor las ediciones ya llegan por su propio aviso, con el cambio exacto.
+    else if agent == "cursor", name == "PostToolUse", ["write", "edit", "strreplace", "multiedit"].contains(tool.lowercased()) { return nil }
+    let known = ["shell": "Bash", "bash": "Bash", "terminal": "Bash", "run_command": "Bash", "shell_command": "Bash", "run_terminal_cmd": "Bash",
+                 "read": "Read", "view": "Read", "read_file": "Read", "write": "Write", "create": "Write", "write_file": "Write", "create_file": "Write",
+                 "edit": "Edit", "edit_file": "Edit", "patch": "Edit", "str_replace": "Edit", "grep": "Grep", "glob": "Glob", "task": "Task",
+                 "web_fetch": "WebFetch", "webfetch": "WebFetch", "web_search": "WebSearch", "websearch": "WebSearch"]
+    tool = known[tool.lowercased()] ?? tool
+    for (to, from) in [("command", ["CommandLine", "cmd"]), ("file_path", ["Path", "path", "filePath", "target_file"]), ("content", ["Content", "file_text", "contents"]),
+                       ("old_string", ["Target", "old_str", "oldString", "old_text"]), ("new_string", ["Replacement", "new_str", "newString", "new_text"])] where input[to] == nil {
+        if let v = from.lazy.compactMap({ input[$0] as? String }).first { input[to] = v }
+    }
+    var cwd = s(e, "cwd"); if cwd.isEmpty { cwd = ((e["workspace_roots"] ?? e["workspacePaths"]) as? [String])?.first ?? s(input, "working_directory") }
+    var id = s(e, "session_id", "sessionId", "conversation_id", "conversationId"); if id.isEmpty { id = ProcessInfo.processInfo.environment["MUSE_SESSION_ID"] ?? "" }
+    if id.isEmpty { id = agent + ":" + cwd }
+    var out: [String: Any] = ["hook_event_name": name, "session_id": id, "cwd": cwd]
+    if !tool.isEmpty { out["tool_name"] = tool; out["tool_input"] = input }
+    let use = s(e, "tool_use_id", "toolUseId"), use2 = use.isEmpty ? s(call, "id") : use
+    if !use2.isEmpty { out["tool_use_id"] = use2 }
+    if name == "UserPromptSubmit" { let p = s(e, "prompt", "lastUserInput"); out["prompt"] = p.isEmpty ? s(e["extra"] as? [String: Any] ?? [:], "user_message") : p }
+    for k in ["last_assistant_message", "notification_type"] { if let v = e[k] as? String { out[k] = v } }
+    // Estos solo avisan cuando la herramienta ya ha terminado: el paso se apunta entonces.
+    if name == "PostToolUse", ["cursor", "antigravity", "amp"].contains(agent) { out["nox_late"] = true }
+    // Y estos avisan en cada vuelta del modelo, no solo cuando escribes.
+    if ["PreInvocation", "pre_llm_call"].contains(raw) || e["nox_repeat"] as? Bool == true { out["nox_repeat"] = true }
+    // Hermes no dice cuándo acaba un turno.
+    if agent == "hermes" { out["nox_quiet"] = true }
+    if name == "PermissionRequest" { out["hook_event_name"] = "Notification"; out["notification_type"] = "permission_prompt" }
+    return out
+}
+let envEarly = ProcessInfo.processInfo.environment
+var label = agent
+if !["claude", "codex", "gemini"].contains(agent) {
+    guard let e = foreign(event) else { quit() }
+    event = e
+} else if agent == "claude", envEarly["CLAUDE_CODE_ENTRYPOINT"] == nil, event["conversation_id"] != nil || event["workspace_roots"] != nil || event["cursor_version"] != nil {
+    // Cursor también lanza los hooks de Claude Code. Si ya está conectado por su cuenta, este sobra; si no, al menos se llama por su nombre.
+    let own = envEarly["NOX_HOME"].map { $0 + "/prueba-cursor.json" } ?? NSHomeDirectory() + "/.cursor/hooks.json"
+    if (try? String(contentsOfFile: own, encoding: .utf8))?.contains("nox-hook") == true { quit() }
+    label = "cursor"
+    if event["session_id"] == nil { event["session_id"] = event["conversation_id"] }
+}
+guard let name = event["hook_event_name"] as? String else { quit() }
 
 let tool = event["tool_name"] as? String ?? ""
 let original = event["tool_input"] as? [String: Any] ?? [:]
-let isQuestion = name == "PreToolUse" && tool == "AskUserQuestion"
-let isPermission = name == "PermissionRequest"
-if isPermission && tool == "AskUserQuestion" { quit() }
+/// Solo en Claude Code y Codex se contesta desde el notch.
+let answers = (agent == "claude" || agent == "codex") && label == agent
+let isQuestion = answers && name == "PreToolUse" && tool == "AskUserQuestion"
+let isPermission = answers && name == "PermissionRequest"
+if name == "PermissionRequest" && tool == "AskUserQuestion" { quit() }
 
 /// Desde qué app y qué pestaña corre el agente: se mira subiendo por los procesos que lo lanzaron.
 func place() -> [String: Any] {
@@ -48,7 +115,7 @@ func place() -> [String: Any] {
     return ["tty": tty, "app": app, "dir": env["CLAUDE_PROJECT_DIR"] ?? event["cwd"] as? String ?? "", "host": env["CLAUDE_CODE_HOST_SESSION_ID"] ?? ""]
 }
 event["nox_term"] = place()
-event["nox_agent"] = agent
+event["nox_agent"] = label
 event["nox_waits"] = isQuestion || isPermission
 // De la respuesta solo viaja el parche (qué líneas cambiaron), nunca el archivo entero.
 if name == "PostToolUse", let r = event["tool_response"] as? [String: Any], let p = r["structuredPatch"] as? [[String: Any]], !(p.isEmpty && r["type"] as? String == "create") {

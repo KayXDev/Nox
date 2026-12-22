@@ -164,14 +164,15 @@ final class Speaker: NSObject, ObservableObject, @preconcurrency AVSpeechSynthes
     /// Las de robot (Eddy, Flo…) quedan las últimas; entre iguales, la de tu país.
     static func robot(_ v: AVSpeechSynthesisVoice) -> Bool { v.identifier.contains(".eloquence.") }
     static func rank(_ v: AVSpeechSynthesisVoice, here: String) -> Int {
-        v.quality.rawValue * 100 + (robot(v) ? 0 : 50) + (v.language == here ? 3 : v.language == "es-ES" ? 2 : v.language == "es-MX" ? 1 : 0)
+        v.quality.rawValue * 100 + (robot(v) ? 0 : 50) + (v.language == here ? 3 : ["es-ES", "en-US"].contains(v.language) ? 2 : ["es-MX", "en-GB"].contains(v.language) ? 1 : 0)
     }
-    static func grade(_ v: AVSpeechSynthesisVoice) -> String { v.quality == .premium ? "premium" : v.quality == .enhanced ? "mejorada" : "básica" }
-    static func place(_ v: AVSpeechSynthesisVoice) -> String { Locale(identifier: "es").localizedString(forRegionCode: String(v.language.suffix(2))) ?? v.language }
+    static func grade(_ v: AVSpeechSynthesisVoice) -> String { L(v.quality == .premium ? "premium" : v.quality == .enhanced ? "mejorada" : "básica") }
+    static func place(_ v: AVSpeechSynthesisVoice) -> String { Lang.locale.localizedString(forRegionCode: String(v.language.suffix(2))) ?? v.language }
     func reload() { take(AVSpeechSynthesisVoice.speechVoices()) }
     private func take(_ all: [AVSpeechSynthesisVoice]) {
         let here = Locale.current.identifier.replacingOccurrences(of: "_", with: "-")
-        voices = all.filter { $0.language.hasPrefix("es") }
+        // Habla en el idioma de la interfaz.
+        voices = all.filter { $0.language.hasPrefix(Lang.code == "en" ? "en" : "es") }
             .sorted { let a = Self.rank($0, here: here), b = Self.rank($1, here: here); return a != b ? a > b : $0.name < $1.name }
     }
     /// La que elegiste, si sigue instalada; si no, la mejor.
@@ -383,7 +384,7 @@ struct EarView: View {
         HStack(spacing: 12) {
             Hero(mood: .listen, width: 58, height: 53, badge: false)
             VStack(alignment: .leading, spacing: 4) {
-                Text(ear.command.isEmpty ? "Dime" : ear.command.count > 62 ? "…" + ear.command.suffix(58) : ear.command)
+                Text(L(ear.command.isEmpty ? "Dime" : ear.command.count > 62 ? "…" + ear.command.suffix(58) : ear.command))
                     .font(.system(size: 13, weight: .medium)).lineLimit(2).contentTransition(.opacity).animation(.easeOut(duration: 0.15), value: ear.command)
                 Bars(levels: ear.levels, color: hex(0xFFD27A)).frame(height: 16)
             }.frame(maxWidth: .infinity, alignment: .leading)
@@ -412,7 +413,7 @@ struct EarRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Toggle(isOn: Binding(get: { app.save.ear }, set: { ear.toggle($0) })) { Text("«Oye \(app.save.name)»").font(.system(size: 13, weight: .semibold)) }.toggleStyle(Switch())
-            Text(line).font(.system(size: 11.5)).foregroundStyle(soft).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            Text(L(line)).font(.system(size: 11.5)).foregroundStyle(soft).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             if app.save.ear, Ear.teachable(ear.missed) {
                 HStack(spacing: 6) {
                     Text("Oí «\(ear.missed)»").font(.system(size: 11.5)).foregroundStyle(soft).lineLimit(1)

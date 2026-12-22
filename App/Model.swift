@@ -14,12 +14,19 @@ struct Save: Codable {
     var focusEnd: Date? = nil, focusMinutes = 0
     var sound = true, openOnHover = false, hideIdle = true, haptics = true, breakMinutes = 50
     var player = true, polish = false, mail = false, github = false
-    var provider = "", model = "claude-opus-5-6"
+    var mailRules: [MailRule] = []
+    var telegram = false, telegramChat: Int64 = 0
+    var dock = false
+    var provider = "", model = "claude-opus-5-6", otherModel: [String: String] = [:], localURL: [String: String] = [:]
     var desktopX: Double? = nil, desktopY: Double? = nil
     var welcomed = false
     var words: [Swap] = [], wakeHeard: [String] = [], ear = false, aloud = true, voice = ""
     var morning = true, morningHour = 7, morningDay = "", morningAt: Date? = nil
     var chatKey = Combo.chat, voiceKey = Combo.voice, chatOff = false, voiceOff = false
+    var updates = true, updateAsked: Date? = nil, updateSeen = ""
+    /// Qué se hace con lo dictado antes de pegarlo: "" (lo que diga `polish`), "tal", "pulir", "traducir" o "prompt".
+    var voiceStyle = "", voiceInto = "en", voiceApps: [String: Int] = [:], voiceLocale = ""
+    var style: String { voiceStyle.isEmpty ? (polish ? "pulir" : "tal") : voiceStyle }
 
     var level: Int { 1 + Int((Double(xp) / 20).squareRoot()) }
     /// Avance dentro del nivel, de 0 a 1.
@@ -36,9 +43,9 @@ struct Save: Codable {
     var emblem: String? { form.flatMap { Self.forms[$0]?.icon } }
     var title: String {
         switch stage {
-        case .baby: return "Cría"
-        case .young: return "Joven"
-        case .adult: return "Adulto " + (form.flatMap { Self.forms[$0]?.name } ?? "")
+        case .baby: return L("Cría")
+        case .young: return L("Joven")
+        case .adult: return L("Adulto " + (form.flatMap { Self.forms[$0]?.name } ?? ""))
         }
     }
 }
@@ -170,7 +177,7 @@ final class NoxApp: ObservableObject {
             .idle: "Todo tranquilo", .happy: "Contento", .think: "Trabajando", .alert: "Te necesita", .sleep: "Durmiendo", .love: "Le encantas",
             .dizzy: "Mareado", .eat: "Comiendo", .hot: "Tu Mac va a tope", .weak: "Queda poca batería", .dance: "Bailando", .listen: "Te escucha", .sad: "Tiene hambre",
         ]
-        return names[mood]!
+        return L(names[mood]!)
     }
     func feel(_ m: Mood, _ seconds: Double = 2) { flash = m; flashEnd = Date().addingTimeInterval(seconds) }
 
@@ -192,6 +199,17 @@ final class NoxApp: ObservableObject {
             say(Toast(title: "Nivel \(save.level)", text: new.isEmpty ? "\(save.name) crece contigo." : "Desbloqueaste: \(new.joined(separator: ", ").lowercased()).", mood: .happy))
         }
         Sound.play(.level)
+    }
+    /// Suma a un contador del día sin dar experiencia.
+    func tally(_ key: String, _ n: Int) { if n > 0 { save.days[Self.dayFormat.string(from: Date()), default: [:]][key, default: 0] += n } }
+    func total(_ key: String) -> Int { save.days.values.reduce(0) { $0 + ($1[key] ?? 0) } }
+    /// Días seguidos con al menos uno; hoy puede estar aún vacío sin romper la racha.
+    func streak(_ key: String, today: Date = Date()) -> Int {
+        var n = 0, d = today
+        func has(_ d: Date) -> Bool { (save.days[Self.dayFormat.string(from: d)]?[key] ?? 0) > 0 }
+        if !has(d) { d = Calendar.current.date(byAdding: .day, value: -1, to: d)! }
+        while has(d) { n += 1; d = Calendar.current.date(byAdding: .day, value: -1, to: d)! }
+        return n
     }
     func week(_ key: String) -> Int {
         (0..<7).reduce(0) { sum, d in

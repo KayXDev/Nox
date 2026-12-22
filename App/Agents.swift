@@ -17,6 +17,7 @@ struct AgentSession: Identifiable {
     var prompt = "", last = ""
     var plus = 0, minus = 0
     var updated = Date()
+    var quiet = false           // su agente no avisa al acabar un turno
     var color: Color {
         switch state {
         case .idle: return hex(0x8B8C94)
@@ -28,12 +29,12 @@ struct AgentSession: Identifiable {
     }
     var label: String {
         switch state {
-        case .idle: return "En espera"
-        case .thinking: return "Pensando"
-        case .working: return "Trabajando"
-        case .waiting: return "Te necesita"
-        case .done: return "Terminado"
-        case .error: return "Error"
+        case .idle: return L("En espera")
+        case .thinking: return L("Pensando")
+        case .working: return L("Trabajando")
+        case .waiting: return L("Te necesita")
+        case .done: return L("Terminado")
+        case .error: return L("Error")
         }
     }
 }
@@ -212,16 +213,11 @@ final class Agents: ObservableObject {
             id: id, agent: Self.agentName(e["nox_agent"] as? String ?? "claude"),
             project: cwd.isEmpty ? "Sesión" : (cwd as NSString).lastPathComponent, cwd: cwd)
         s.updated = Date()
+        if s.agent == "Codex" { CodexPlan.shared.refresh() }
         if let t = e["nox_term"] as? [String: Any] { s.place = TermPlace(t) }
         s.live = e["nox_live"] as? Bool ?? false
-
-        switch event {
-        case "SessionStart": s.state = .idle
-        case "UserPromptSubmit":
-            hush(id); s.hidden = false
-            s.state = .thinking; s.prompt = e["prompt"] as? String ?? ""; s.steps = []; s.changes = []; s.last = ""; s.plus = 0; s.minus = 0
-        case "PreToolUse":
-            s.state = .working
+        s.quiet = e["nox_quiet"] as? Bool ?? false
+        func announce() {
             var st = Self.step(tool, input); st.call = call
             let new = Diff.changes(tool, input, call: call)
             if let c = new.first {
@@ -230,8 +226,22 @@ final class Agents: ObservableObject {
                 s.changes = (s.changes + new).suffix(60)
             }
             s.steps.append(st); s.steps = s.steps.suffix(30)
+        }
+
+        switch event {
+        case "SessionStart": s.state = .idle
+        case "UserPromptSubmit":
+            let p = e["prompt"] as? String ?? ""
+            // Hay agentes que avisan en cada vuelta del modelo: si es el mismo mensaje, el turno sigue.
+            if e["nox_repeat"] as? Bool == true, p == s.prompt, s.state == .thinking || s.state == .working { break }
+            hush(id); s.hidden = false
+            s.state = .thinking; s.prompt = p; s.steps = []; s.changes = []; s.last = ""; s.plus = 0; s.minus = 0
+        case "PreToolUse":
+            s.state = .working; announce()
         case "PostToolUse":
             s.state = .thinking
+            // Los que solo avisan después: el paso se apunta ahora.
+            if e["nox_late"] as? Bool == true { announce() }
             let planned = Diff.changes(tool, input, call: call)
             if !planned.isEmpty {
                 if mine(s, planned).isEmpty { s.changes = (s.changes + planned).suffix(60) }
@@ -253,7 +263,10 @@ final class Agents: ObservableObject {
             s.state = .thinking
             for i in mine(s, Diff.changes(tool, input, call: call)) { s.changes[i].state = .failed }
         case "Notification":
-            if ["permission_prompt", "ToolPermission"].contains(e["notification_type"] as? String ?? "") { s.state = .waiting }
+            if ["permission_prompt", "ToolPermission"].contains(e["notification_type"] as? String ?? "") {
+                if s.state != .waiting, !waits { Telegram.shared.tell(s, "Te espera en su ventana.") }
+                s.state = .waiting
+            }
         case "Stop":
             let was = s.state
             // Lo que se anunció y no llegó a guardarse: lo rechazaste o se cortó.
@@ -262,7 +275,7 @@ final class Agents: ObservableObject {
             if was != .idle, was != .done { finished(s) }
         case "StopFailure":
             s.state = .error; s.last = e["last_assistant_message"] as? String ?? "Algo falló"
-            if !s.hidden { notify(s, title: "\(s.project): error", text: s.last, mood: .sad) }
+            if !s.hidden { Telegram.shared.tell(s, "Se ha parado con un error."); notify(s, title: "\(s.project): error", text: s.last, mood: .sad) }
         default: break
         }
 
@@ -284,6 +297,7 @@ final class Agents: ObservableObject {
         if waits, let ask = Self.ask(event: event, tool: tool, input: input, raw: e, session: s, link: link) {
             s.state = .waiting
             asks.append(ask)
+            Telegram.shared.tell(s, ask.kind == .question ? "Te pregunta algo." : "Necesita tu permiso para seguir.")
             NoxApp.shared.toast = nil; NoxApp.shared.open = true
             Sound.play(.alert)
         } else { link.reply(["decision": "ask"]) }
@@ -373,6 +387,7 @@ final class Agents: ObservableObject {
         // Con un mensaje tuyo en cola aún no ha terminado: sigue enseguida.
         guard queued[s.id] == nil, !s.hidden else { return }
         Sound.play(.done)
+        Telegram.shared.tell(s, "Ha terminado.")
         notify(s, title: "\(s.project): terminado", text: s.last.isEmpty ? "\(s.agent) ha acabado." : s.last, mood: .happy)
     }
     private func notify(_ s: AgentSession, title: String, text: String, mood: Mood) {
@@ -410,6 +425,9 @@ final class Agents: ObservableObject {
         if let i = sessions.firstIndex(where: { $0.id == ask.session }), !asks.contains(where: { $0.session == ask.session }) { sessions[i].state = state }
     }
     func prune() {
+        // Un agente que no avisa al acabar: si lleva un rato callado, se da el turno por terminado, sin ruido.
+        let calm = Date().addingTimeInterval(-90)
+        for i in sessions.indices where sessions[i].quiet && sessions[i].updated < calm && [.thinking, .working].contains(sessions[i].state) { sessions[i].state = .done }
         let old = Date().addingTimeInterval(-1800)
         // Las que aún escuchan se quedan: puedes querer contestarles.
         let gone = sessions.filter { $0.updated < old && $0.state != .waiting && ears[$0.id] == nil }.map(\.id)
@@ -430,7 +448,7 @@ final class Agents: ObservableObject {
 
     private static let gemini = ["run_shell_command": "Bash", "read_file": "Read", "write_file": "Write", "replace": "Edit", "glob": "Glob", "search_file_content": "Grep", "grep_search": "Grep", "web_fetch": "WebFetch", "google_web_search": "WebSearch"]
     static func agentName(_ raw: String) -> String {
-        ["claude": "Claude Code", "codex": "Codex", "gemini": "Gemini", "cursor": "Cursor"][raw] ?? raw.capitalized
+        ["claude": "Claude Code", "codex": "Codex", "gemini": "Gemini", "cursor": "Cursor", "copilot": "Copilot", "antigravity": "Antigravity", "hermes": "Hermes", "muse": "Muse Code", "opencode": "OpenCode", "amp": "Amp"][raw] ?? raw.capitalized
     }
     static func file(_ i: [String: Any]) -> String { ((i["file_path"] ?? i["notebook_path"] ?? i["path"]) as? String).map { ($0 as NSString).lastPathComponent } ?? "" }
     static func step(_ tool: String, _ i: [String: Any]) -> Step {
@@ -500,10 +518,15 @@ final class Agents: ObservableObject {
 
 /// Un agente de terminal y dónde guarda sus avisos.
 struct HookTarget: Identifiable {
+    /// Cómo quiere cada agente que se le apunten los avisos.
+    enum Shape { case groups, flat, bash, named, yaml, plugin }
     let id: String, name: String, file: String
     let events: [String], waits: Set<String>   // los que esperan tu respuesta
     var unit = 1                               // segundos; Gemini cuenta en milisegundos
     var note = "Empieza una sesión nueva para verla en el notch."
+    var shape = Shape.groups
+    var top: [String: Int] = [:]               // lo que su archivo necesita además de los avisos
+    var probe: [String] = []                   // lo que delata que está instalado, si no es la carpeta del archivo
 
     static let claude = HookTarget(id: "claude", name: "Claude Code", file: ".claude/settings.json",
         events: ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "Notification", "Stop", "StopFailure", "SessionEnd"], waits: ["PermissionRequest", "PreToolUse"])
@@ -512,7 +535,27 @@ struct HookTarget: Identifiable {
         note: "Falta un paso: abre Codex, escribe /hooks y marca los de Nox como de confianza.")
     static let gemini = HookTarget(id: "gemini", name: "Gemini", file: ".gemini/settings.json",
         events: ["SessionStart", "BeforeAgent", "BeforeTool", "AfterTool", "AfterAgent", "Notification", "SessionEnd"], waits: [], unit: 1000)
-    static let all = [claude, codex, gemini]
+    // De aquí abajo Nox solo mira: no se apunta a ningún aviso con el que pudiera decidir un permiso.
+    static let cursor = HookTarget(id: "cursor", name: "Cursor", file: ".cursor/hooks.json",
+        events: ["sessionStart", "beforeSubmitPrompt", "postToolUse", "afterFileEdit", "stop", "sessionEnd"], waits: [],
+        note: "Reinicia Cursor para que lo cargue.", shape: .flat, top: ["version": 1])
+    static let copilot = HookTarget(id: "copilot", name: "Copilot CLI", file: ".copilot/hooks/nox.json",
+        events: ["sessionStart", "userPromptSubmitted", "preToolUse", "postToolUse", "postToolUseFailure", "notification", "agentStop", "sessionEnd"], waits: [],
+        note: "Copilot lo lee al arrancar: abre una sesión nueva.", shape: .bash, top: ["version": 1], probe: [".copilot"])
+    static let antigravity = HookTarget(id: "antigravity", name: "Antigravity", file: ".gemini/config/hooks.json",
+        events: ["SessionStart", "PreInvocation", "PostToolUse", "Stop"], waits: [], shape: .named, probe: [".gemini/antigravity*", ".antigravity", "/Applications/Antigravity.app"])
+    static let hermes = HookTarget(id: "hermes", name: "Hermes", file: ".hermes/config.yaml",
+        events: ["on_session_start", "pre_llm_call", "pre_tool_call", "post_tool_call", "on_session_end"], waits: [],
+        note: "Hermes te pedirá permiso la primera vez que use cada aviso.", shape: .yaml)
+    static let muse = HookTarget(id: "muse", name: "Muse Code", file: ".config/muse/settings.json",
+        events: ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Notification", "Stop", "StopFailure", "SessionEnd"], waits: [], top: ["schema_version": 1])
+    static let opencode = HookTarget(id: "opencode", name: "OpenCode", file: ".config/opencode/plugins/nox.js",
+        events: ["session.created", "session.execution.started", "execute.before", "execute.after", "permission.asked", "session.idle"], waits: [],
+        note: "OpenCode lo carga solo. Es experimental: está hecho con su documentación y no he podido probarlo con el programa.", shape: .plugin, probe: [".config/opencode"])
+    static let amp = HookTarget(id: "amp", name: "Amp", file: ".config/amp/plugins/nox.js",
+        events: ["session.start", "agent.start", "tool.result", "agent.end"], waits: [],
+        note: "En Amp, pide «reload configuration» o ábrelo de nuevo. Es experimental: está hecho con su documentación y no he podido probarlo con el programa.", shape: .plugin, probe: [".config/amp"])
+    static let all = [claude, codex, gemini, cursor, copilot, antigravity, hermes, muse, opencode, amp]
 
     var settings: URL {
         let env = ProcessInfo.processInfo.environment
@@ -521,8 +564,18 @@ struct HookTarget: Identifiable {
         if env["NOX_HOME"] != nil { return Store.home.appendingPathComponent("prueba-\(id).json") }
         return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(file).resolvingSymlinksInPath()
     }
-    var present: Bool { FileManager.default.fileExists(atPath: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(file).deletingLastPathComponent().path) }
-    func timeout(_ e: String) -> Int { (waits.contains(e) ? 300 : e == "SessionEnd" ? 3 : 10) * unit }
+    var present: Bool {
+        let fm = FileManager.default, home = fm.homeDirectoryForCurrentUser
+        return (probe.isEmpty ? [(file as NSString).deletingLastPathComponent] : probe).contains { p in
+            if p.hasPrefix("/") { return fm.fileExists(atPath: p) }
+            guard p.hasSuffix("*") else { return fm.fileExists(atPath: home.appendingPathComponent(p).path) }
+            let full = home.appendingPathComponent(String(p.dropLast())), start = full.lastPathComponent
+            return ((try? fm.contentsOfDirectory(atPath: full.deletingLastPathComponent().path)) ?? []).contains { $0.hasPrefix(start) }
+        }
+    }
+    /// Si de este agente Nox solo enseña la sesión, sin contestar permisos.
+    var watchOnly: Bool { waits.isEmpty && id != "gemini" }
+    func timeout(_ e: String) -> Int { (waits.contains(e) ? 300 : e.lowercased().replacingOccurrences(of: "_", with: "").hasSuffix("sessionend") ? 3 : 10) * unit }
 }
 
 /// Añade y quita los hooks de Nox en la configuración de cada agente. Siempre con copia previa.
@@ -538,11 +591,16 @@ enum HookInstaller {
         }
         return o
     }
-    private static func isOurs(_ group: [String: Any]) -> Bool {
-        (group["hooks"] as? [[String: Any]] ?? []).contains { ($0["command"] as? String ?? "").contains(relay.path) }
+    /// Un aviso es de Nox si llama a su auxiliar, lo apunte el agente como lo apunte.
+    private static func isOurs(_ d: [String: Any]) -> Bool {
+        [d["command"], d["bash"]].contains { ($0 as? String ?? "").contains(relay.path) } || (d["hooks"] as? [[String: Any]] ?? []).contains(where: isOurs)
     }
+    private static let mark = ("# >>> nox", "# <<< nox")
+    private static func text(_ t: HookTarget) -> String { (try? String(contentsOf: t.settings, encoding: .utf8)) ?? "" }
     static func installed(_ t: HookTarget) -> Bool {
-        let hooks = (try? read(t))?["hooks"] as? [String: Any] ?? [:]
+        if t.shape == .yaml { return text(t).contains(mark.0) }
+        if t.shape == .plugin { return text(t).contains(relay.path) }
+        let hooks = (try? read(t))?[t.shape == .named ? "nox" : "hooks"] as? [String: Any] ?? [:]
         return hooks.values.contains { ($0 as? [[String: Any]] ?? []).contains(where: isOurs) }
     }
     /// Las conexiones hechas con una versión anterior no tienen la escucha que hace falta para responder.
@@ -564,36 +622,152 @@ enum HookInstaller {
     static func install(_ t: HookTarget) throws { try refreshRelay(); try change(t, add: true) }
     static func remove(_ t: HookTarget) throws { try change(t, add: false) }
 
+    private static var quoted: String { "'" + relay.path.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+    /// Un aviso, escrito como lo espera cada agente.
+    private static func entry(_ t: HookTarget, _ e: String) -> [String: Any] {
+        let cmd = quoted + " --agent \(t.id)", time = t.timeout(e)
+        switch t.shape {
+        case .flat: return ["command": cmd, "timeout": time]
+        case .bash: return ["type": "command", "bash": cmd + " --event \(e)", "timeoutSec": time]
+        case .named where e.contains("Tool"): return ["matcher": "*", "hooks": [["type": "command", "command": cmd, "timeout": time]]]
+        case .named: return ["type": "command", "command": cmd, "timeout": time]
+        default:
+            var ours: [[String: Any]] = [["type": "command", "command": cmd, "timeout": time]]
+            if t.id == "claude", e == "Stop" { ours.append(["type": "command", "command": quoted + " --agent claude --listen", "asyncRewake": true, "timeout": 14400]) }
+            return ["hooks": ours]
+        }
+    }
+    /// Guarda una copia de los ajustes antes de tocarlos, o prepara su carpeta si aún no existen.
+    private static func keep(_ t: HookTarget) throws {
+        let fm = FileManager.default, settings = t.settings
+        guard fm.fileExists(atPath: settings.path) else { try fm.createDirectory(at: settings.deletingLastPathComponent(), withIntermediateDirectories: true); return }
+        let dir = Store.home.appendingPathComponent("copias")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd-HHmmss-SSS"
+        // Si ya hay una copia con ese nombre no se pisa ni se falla: se numera.
+        let name = "\(t.id)-\(f.string(from: Date()))", ext = t.shape == .yaml ? ".yaml" : t.shape == .plugin ? ".js" : ".json"
+        var to = dir.appendingPathComponent(name + ext), n = 2
+        while fm.fileExists(atPath: to.path) { to = dir.appendingPathComponent("\(name)-\(n)\(ext)"); n += 1 }
+        try fm.copyItem(at: settings, to: to)
+    }
+
     private static func change(_ t: HookTarget, add: Bool) throws {
-        let settings = t.settings
+        if t.shape == .yaml { try yaml(t, add: add); return }
+        if t.shape == .plugin { try plugin(t, add: add); return }
+        let settings = t.settings, key = t.shape == .named ? "nox" : "hooks"
         var root = try read(t)
-        guard root["hooks"] == nil || root["hooks"] is [String: Any] else { throw Problem(errorDescription: "Los hooks de \(t.name) tienen un formato que no conozco.") }
-        var hooks = root["hooks"] as? [String: Any] ?? [:]
+        guard root[key] == nil || root[key] is [String: Any] else { throw Problem(errorDescription: "Los hooks de \(t.name) tienen un formato que no conozco.") }
+        var hooks = root[key] as? [String: Any] ?? [:]
         for e in Set(t.events).union(hooks.keys) {
             guard hooks[e] == nil || hooks[e] is [[String: Any]] else { continue }
             var groups = (hooks[e] as? [[String: Any]] ?? []).filter { !isOurs($0) }
-            if add, t.events.contains(e) {
-                let quoted = "'" + relay.path.replacingOccurrences(of: "'", with: "'\\''") + "'"
-                var ours: [[String: Any]] = [["type": "command", "command": quoted + " --agent \(t.id)", "timeout": t.timeout(e)]]
-                if t.id == "claude", e == "Stop" { ours.append(["type": "command", "command": quoted + " --agent claude --listen", "asyncRewake": true, "timeout": 14400]) }
-                groups.append(["hooks": ours])
-            }
+            if add, t.events.contains(e) { groups.append(entry(t, e)) }
             hooks[e] = groups.isEmpty ? nil : groups
         }
-        root["hooks"] = hooks.isEmpty ? nil : hooks
-        let fm = FileManager.default
-        if fm.fileExists(atPath: settings.path) {
-            let dir = Store.home.appendingPathComponent("copias")
-            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-            let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd-HHmmss-SSS"
-            // Si ya hay una copia con ese nombre no se pisa ni se falla: se numera.
-            let name = "\(t.id)-\(f.string(from: Date()))"
-            var to = dir.appendingPathComponent(name + ".json"), n = 2
-            while fm.fileExists(atPath: to.path) { to = dir.appendingPathComponent("\(name)-\(n).json"); n += 1 }
-            try fm.copyItem(at: settings, to: to)
-        } else {
-            try fm.createDirectory(at: settings.deletingLastPathComponent(), withIntermediateDirectories: true)
-        }
+        root[key] = hooks.isEmpty ? nil : hooks
+        if add { for (k, v) in t.top where root[k] == nil { root[k] = v } }
+        if !add, !FileManager.default.fileExists(atPath: settings.path) { return }
+        try keep(t)
+        // El archivo de Copilot lo creó Nox: si ya no le queda nada dentro, se va (su copia queda guardada).
+        if !add, t.shape == .bash, hooks.isEmpty, Set(root.keys).isSubset(of: Set(t.top.keys)) { try FileManager.default.removeItem(at: settings); return }
         try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]).write(to: settings, options: .atomic)
     }
+
+    /// Hermes guarda sus ajustes en YAML: Nox añade un bloque marcado al final y, al desconectar, quita ese bloque y nada más.
+    private static func yaml(_ t: HookTarget, add: Bool) throws {
+        let fm = FileManager.default, settings = t.settings, exists = fm.fileExists(atPath: settings.path)
+        guard !exists || (try? String(contentsOf: settings, encoding: .utf8)) != nil else { throw Problem(errorDescription: "No pude leer los ajustes de \(t.name), así que no los he tocado.") }
+        var text = text(t)
+        if let a = text.range(of: mark.0), let b = text.range(of: mark.1, range: a.upperBound..<text.endIndex) {
+            var end = b.upperBound
+            if end < text.endIndex, text[end] == "\n" { end = text.index(after: end) }
+            text.removeSubrange(a.lowerBound..<end)
+        } else if !add { return }
+        if add {
+            guard text.range(of: #"(?m)^hooks\s*:"#, options: .regularExpression) == nil else {
+                throw Problem(errorDescription: "\(t.name) ya tiene avisos propios en su config.yaml y no sé mezclarlos sin riesgo, así que no lo he tocado.")
+            }
+            let cmd = (quoted + " --agent \(t.id)").replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+            if !text.isEmpty, !text.hasSuffix("\n") { text += "\n" }
+            text += mark.0 + " (lo pone y lo quita Nox: no lo edites a mano)\nhooks:\n"
+            for e in t.events { text += "  \(e):\n    - command: \"\(cmd)\"\n      timeout: \(t.timeout(e))\n" }
+            text += mark.1 + "\n"
+        }
+        try keep(t)
+        try Data(text.utf8).write(to: settings, options: .atomic)
+    }
+
+    /// OpenCode y Amp no llaman a un programa: cargan un archivo de código. Nox deja el suyo, que solo mira y reenvía.
+    private static func plugin(_ t: HookTarget, add: Bool) throws {
+        let fm = FileManager.default, settings = t.settings, exists = fm.fileExists(atPath: settings.path)
+        // Solo se pisa o se borra un archivo que puso Nox.
+        guard !exists || text(t).hasPrefix("// Nox:") else { throw Problem(errorDescription: "Ya hay un archivo \(settings.lastPathComponent) de \(t.name) que no es de Nox, así que no lo he tocado.") }
+        if !add { if exists { try keep(t); try fm.removeItem(at: settings) }; return }
+        let hook = String(data: (try? JSONSerialization.data(withJSONObject: [relay.path], options: [.withoutEscapingSlashes])) ?? Data(), encoding: .utf8)!.dropFirst().dropLast()
+        try keep(t)
+        try Data((t.id == "amp" ? Self.amp : Self.opencode).replacingOccurrences(of: "\"HOOK\"", with: String(hook)).utf8).write(to: settings, options: .atomic)
+    }
+    private static let sender = """
+    import { spawn } from "node:child_process"
+    const HOOK = "HOOK"
+    // Manda un evento al auxiliar de Nox. Si algo falla, no pasa nada: el agente sigue igual.
+    function send(agent, o) {
+      try {
+        const p = spawn(HOOK, ["--agent", agent], { stdio: ["pipe", "ignore", "ignore"] })
+        p.on("error", () => {}); p.stdin.on("error", () => {}); p.stdin.end(JSON.stringify(o))
+      } catch {}
+    }
+
+    """
+    private static let amp = "// Nox: enseña tus sesiones de Amp en el notch. Solo mira: no decide nada ni cambia lo que hace Amp.\n" + sender + """
+    export default function (amp) {
+      const cwd = () => { try { const r = amp.system.workspaceRoot; return r ? amp.helpers.filePathFromURI(r) : "" } catch { return "" } }
+      const on = (name, fn) => { try { amp.on(name, (event) => { try { fn(event) } catch {} }) } catch {} }
+      const base = (e, name) => ({ hook_event_name: name, session_id: e.thread.id, cwd: cwd() })
+      on("session.start", (e) => send("amp", base(e, "SessionStart")))
+      on("agent.start", (e) => send("amp", { ...base(e, "UserPromptSubmit"), prompt: String(e.message ?? "").slice(0, 4000) }))
+      on("tool.result", (e) => {
+        const input = { ...(e.input && typeof e.input === "object" ? e.input : {}) }
+        try { const c = amp.helpers.shellCommandFromToolCall(e); if (c) input.command = c.command } catch {}
+        try { const f = amp.helpers.filesModifiedByToolCall(e); if (f && f[0]) input.file_path = amp.helpers.filePathFromURI(f[0]) } catch {}
+        send("amp", { ...base(e, e.status === "error" ? "PostToolUseFailure" : "PostToolUse"), tool_name: e.tool, tool_input: input, tool_use_id: e.toolUseID })
+      })
+      on("agent.end", (e) => send("amp", base(e, "Stop")))
+    }
+
+    """
+    private static let opencode = "// Nox: enseña tus sesiones de OpenCode en el notch. Solo mira: no decide nada ni cambia lo que hace OpenCode.\nimport { Plugin } from \"@opencode/plugin\"\n" + sender + """
+    export default Plugin.define({
+      id: "nox",
+      async setup(ctx) {
+        const cwd = () => { try { return ctx.location.directory || "" } catch { return "" } }
+        const base = (id, name) => ({ hook_event_name: name, session_id: id, cwd: cwd() })
+        const tool = (e, name) => send("opencode", { ...base(e.sessionID, name), tool_name: e.tool, tool_input: e.input && typeof e.input === "object" ? e.input : {}, tool_use_id: e.id })
+        try { ctx.tool.hook("execute.before", (e) => { try { tool(e, "PreToolUse") } catch {} }) } catch {}
+        try {
+          ctx.tool.hook("execute.after", (e) => {
+            try { const s = typeof e.status === "string" ? e.status : e.status?.type ?? e.status?.status; tool(e, s === "error" ? "PostToolUseFailure" : "PostToolUse") } catch {}
+          })
+        } catch {}
+        const names = {
+          "session.created": "SessionStart", "session.execution.started": "UserPromptSubmit", "session.idle": "Stop", "session.execution.failed": "StopFailure",
+          "permission.asked": "Notification", "session.deleted": "SessionEnd", "session.archived": "SessionEnd",
+        }
+        const stop = new AbortController()
+        void (async () => {
+          try {
+            for await (const ev of ctx.event.subscribe({ signal: stop.signal })) {
+              try {
+                const id = ev.data?.sessionID, name = names[ev.type]
+                if (!id || !name) continue
+                send("opencode", { ...base(id, name), ...(ev.type === "permission.asked" ? { notification_type: "permission_prompt" } : {}), ...(name === "UserPromptSubmit" ? { nox_repeat: true } : {}) })
+              } catch {}
+            }
+          } catch {}
+        })()
+        return () => stop.abort()
+      },
+    })
+
+    """
 }

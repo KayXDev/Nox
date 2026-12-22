@@ -123,10 +123,10 @@ struct ComboRow: View {
     var body: some View {
         let on = keys.recording == job
         LabeledContent {
-            Button(on ? "Pulsa las teclas…" : keys.label(job)) { keys.record(job) }
+            Button(L(on ? "Pulsa las teclas…" : keys.label(job))) { keys.record(job) }
                 .monospacedDigit().accessibilityLabel("Cambiar el atajo: \(title). Ahora \(keys.label(job))")
         } label: {
-            Text(title)
+            Text(L(title))
             if on { Text("Esc cancela. ⌫ lo deja sin atajo.") }
             if let p = keys.problem, p.job == job { Text(p.text).foregroundStyle(.orange) }
         }

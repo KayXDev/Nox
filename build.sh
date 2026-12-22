@@ -20,12 +20,14 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>Nox</string>
 <key>CFBundleIconFile</key><string>Nox</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.7.3</string>
-<key>CFBundleVersion</key><string>11</string>
-<key>CFBundleDevelopmentRegion</key><string>es</string>
+<key>CFBundleShortVersionString</key><string>0.8.0</string>
+<key>CFBundleVersion</key><string>12</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleLocalizations</key><array><string>es</string><string>en</string></array>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 <key>NSAppleEventsUsageDescription</key><string>Nox te lleva a la pestaña de tu terminal, lee tu correo en Mail y cambia el modo oscuro cuando se lo pides.</string>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Nox lee tu calendario para avisarte antes de tus reuniones.</string>
 <key>NSMicrophoneUsageDescription</key><string>Nox te escucha cuando dictas, cuando tomas notas de una llamada y, si lo activas, para oír «Oye Nox».</string>
@@ -39,6 +41,11 @@ ICONSET=build/Nox.iconset
 rm -rf "$ICONSET"
 "$APP/Contents/MacOS/Nox" --icon "$ICONSET"
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Nox.icns"
+# Idiomas: el español es el del código; el inglés sale de Lang/en.json con Lang/strings.py.
+mkdir -p "$APP/Contents/Resources/es.lproj" "$APP/Contents/Resources/en.lproj"
+echo '/* Los textos en español están en el código. */' > "$APP/Contents/Resources/es.lproj/Localizable.strings"
+command -v python3 >/dev/null && python3 -I Lang/strings.py >/dev/null
+cp Lang/en.lproj/Localizable.strings "$APP/Contents/Resources/en.lproj/Localizable.strings"
 rm -rf "$ICONSET"
 
 # Con el certificado de ./firma.sh macOS reconoce cada versión como la misma app y conserva los permisos.

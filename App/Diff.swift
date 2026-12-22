@@ -183,7 +183,7 @@ struct CodeLines: View {
             }
             .padding(.horizontal, 6).padding(.vertical, 1)
             .background(l.kind == .add ? hex(0x12382A) : l.kind == .del ? hex(0x4A1A1C) : .clear)
-            .accessibilityElement(children: .combine).accessibilityLabel((l.kind == .add ? "Añade: " : l.kind == .del ? "Quita: " : "") + l.text)
+            .accessibilityElement(children: .combine).accessibilityLabel(L((l.kind == .add ? "Añade: " : l.kind == .del ? "Quita: " : "") + l.text))
         }
     }
 }
@@ -204,9 +204,9 @@ struct CodePanel: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(change.name.isEmpty ? "Archivo" : change.name).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle).help(change.path)
+                    Text(L(change.name.isEmpty ? "Archivo" : change.name)).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle).help(L(change.path))
                     HStack(spacing: 5) {
-                        Text(status.0).foregroundStyle(status.1)
+                        Text(L(status.0)).foregroundStyle(status.1)
                         Text("+\(change.plus)").foregroundStyle(hex(0x6FD6A0)); Text("−\(change.minus)").foregroundStyle(hex(0xFF9C94))
                     }.font(.system(size: 11)).monospacedDigit().lineLimit(1)
                 }

@@ -10,15 +10,15 @@ enum MonthGrid {
     }
     /// L M X J V S D, empezando por el día que tengas puesto en tu Mac.
     static func letters(_ c: Calendar = .current) -> [String] {
-        let all = ["D", "L", "M", "X", "J", "V", "S"]
+        let all = Lang.code == "en" ? ["S", "M", "T", "W", "T", "F", "S"] : ["D", "L", "M", "X", "J", "V", "S"]
         return (0..<7).map { all[($0 + c.firstWeekday - 1) % 7] }
     }
     private static func format(_ d: Date, _ f: String) -> String {
-        let x = DateFormatter(); x.locale = Locale(identifier: "es"); x.dateFormat = f
+        let x = DateFormatter(); x.locale = Lang.locale; x.dateFormat = f
         let s = x.string(from: d); return s.prefix(1).uppercased() + s.dropFirst()
     }
-    static func title(_ d: Date) -> String { format(d, "MMMM 'de' yyyy") }
-    static func day(_ d: Date) -> String { format(d, "EEEE, d 'de' MMMM") }
+    static func title(_ d: Date) -> String { format(d, Lang.pick("MMMM 'de' yyyy", "MMMM yyyy")) }
+    static func day(_ d: Date) -> String { format(d, Lang.pick("EEEE, d 'de' MMMM", "EEEE, MMMM d")) }
 }
 
 struct DayView: View {
@@ -46,7 +46,7 @@ struct MonthView: View {
                 IconButton(icon: "chevron.right", label: "Mes siguiente", size: 12) { day.turn(1) }
             }.frame(height: 26)
             HStack(spacing: 0) {
-                ForEach(Array(MonthGrid.letters().enumerated()), id: \.offset) { _, l in Text(l).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(faint).frame(maxWidth: .infinity) }
+                ForEach(Array(MonthGrid.letters().enumerated()), id: \.offset) { _, l in Text(L(l)).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(faint).frame(maxWidth: .infinity) }
             }
             ZStack {
                 VStack(spacing: 0) {
@@ -85,7 +85,7 @@ struct PickedDay: View {
     var body: some View {
         let c = Calendar.current, events = day.byDay[day.picked] ?? [], notes = app.save.reminders.filter { c.isDate($0.date, inSameDayAs: day.picked) }
         VStack(alignment: .leading, spacing: 9) {
-            Text(c.isDateInToday(day.picked) ? "Hoy" : c.isDateInTomorrow(day.picked) ? "Mañana" : MonthGrid.day(day.picked)).font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            Text(L(c.isDateInToday(day.picked) ? "Hoy" : c.isDateInTomorrow(day.picked) ? "Mañana" : MonthGrid.day(day.picked))).font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
             if events.isEmpty, notes.isEmpty {
                 Text("Nada apuntado.").font(.system(size: 12)).foregroundStyle(soft)
                 Spacer(minLength: 0)
@@ -95,17 +95,17 @@ struct PickedDay: View {
                         if let e = i.event {
                             row(e.color, e.title, hours(e)) { if let l = e.link, e.end > Date() { Button("Entrar") { NSWorkspace.shared.open(l) }.buttonStyle(Pill()) } }
                         } else if let r = i.note {
-                            row(hex(0xFFD27A), r.text, "Recordatorio, " + Day.hour.string(from: r.date)) { IconButton(icon: "xmark", label: "Quitar recordatorio", size: 10) { app.save.reminders.removeAll { $0.id == r.id } } }.transition(.soft(x: 24, scale: 1))
+                            row(hex(0xFFD27A), r.text, L("Recordatorio, ") + Day.hour.string(from: r.date)) { IconButton(icon: "xmark", label: "Quitar recordatorio", size: 10) { app.save.reminders.removeAll { $0.id == r.id } } }.transition(.soft(x: 24, scale: 1))
                         }
                     }
                 }.animation(Ease.smooth, value: notes.map(\.id)) }
             }
             if !day.allowed {
                 Text("Conecta tu calendario para ver tus eventos y que te avise antes de cada reunión.").font(.system(size: 11.5)).foregroundStyle(soft).fixedSize(horizontal: false, vertical: true)
-                Button(day.denied ? "Abrir Ajustes del Sistema" : "Conectar calendario") { day.request() }.buttonStyle(Pill(main: true))
+                Button(L(day.denied ? "Abrir Ajustes del Sistema" : "Conectar calendario")) { day.request() }.buttonStyle(Pill(main: true))
             }
             if day.picked >= c.startOfDay(for: Date()) {
-                if !day.hint.isEmpty { Text(day.hint).font(.system(size: 11)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
+                if !day.hint.isEmpty { Text(L(day.hint)).font(.system(size: 11)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
                 HStack(spacing: 6) {
                     TextField("Dentista a las 17:00", text: $day.draft).textFieldStyle(.plain).font(.system(size: 12.5)).onSubmit { day.add() }
                     Button { day.add() } label: { Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundStyle(.black).frame(width: 22, height: 22).background(Circle().fill(.white.opacity(day.draft.isEmpty ? 0.35 : 1))) }
@@ -123,13 +123,13 @@ struct PickedDay: View {
     private func hours(_ e: DayEvent) -> String {
         if e.allDay { return "Todo el día" }
         let c = Calendar.current, a = c.isDate(e.start, inSameDayAs: day.picked), b = c.isDate(e.end, inSameDayAs: day.picked)
-        if a, b { return Day.hour.string(from: e.start) + " a " + Day.hour.string(from: e.end) }
+        if a, b { return Day.hour.string(from: e.start) + L(" a ") + Day.hour.string(from: e.end) }
         return a ? "Desde las " + Day.hour.string(from: e.start) : b ? "Hasta las " + Day.hour.string(from: e.end) : "Todo el día"
     }
     private func row<T: View>(_ color: Color, _ title: String, _ sub: String, @ViewBuilder _ end: () -> T) -> some View {
         HStack(spacing: 8) {
             RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 3, height: 28)
-            VStack(alignment: .leading, spacing: 1) { Text(title).font(.system(size: 12.5, weight: .medium)).lineLimit(1); Text(sub).font(.system(size: 11)).foregroundStyle(soft) }.help(title)
+            VStack(alignment: .leading, spacing: 1) { Text(L(title)).font(.system(size: 12.5, weight: .medium)).lineLimit(1); Text(L(sub)).font(.system(size: 11)).foregroundStyle(soft) }.help(L(title))
             Spacer(minLength: 0); end()
         }
     }

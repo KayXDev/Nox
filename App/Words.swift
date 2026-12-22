@@ -98,7 +98,7 @@ struct WordsView: View {
                 TextField("Escribe…", text: $book.write, axis: .vertical).lineLimit(1...3).textFieldStyle(.plain).font(.system(size: 12.5)).padding(.vertical, 6).onSubmit { book.add() }
                 Button { book.add() } label: {
                     Image(systemName: book.editing == nil ? "plus" : "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.black).frame(width: 22, height: 22).background(Circle().fill(.white.opacity(book.ready ? 1 : 0.35)))
-                }.buttonStyle(Press()).disabled(!book.ready).accessibilityLabel(book.editing == nil ? "Añadir" : "Guardar el cambio").help(book.editing == nil ? "Añadir" : "Guardar el cambio")
+                }.buttonStyle(Press()).disabled(!book.ready).accessibilityLabel(L(book.editing == nil ? "Añadir" : "Guardar el cambio")).help(L(book.editing == nil ? "Añadir" : "Guardar el cambio"))
             }.padding(.leading, 12).padding(.trailing, 4).background(RoundedRectangle(cornerRadius: 15).fill(hex(0x212228)))
             if app.save.words.isEmpty {
                 Text("Para nombres que oigo mal («cálix» → Kayx) y para abreviar («mi dirección» → la dirección entera). Separa con comas si lo oigo de varias formas.").font(.system(size: 12)).foregroundStyle(soft).fixedSize(horizontal: false, vertical: true)

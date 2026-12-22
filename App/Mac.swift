@@ -53,10 +53,10 @@ final class MacInfo: ObservableObject {
     }
     var summary: String {
         var parts: [String] = []
-        if hasBattery { parts.append("batería al \(Int(battery * 100)) %\(charging ? " y enchufado" : "")") }
-        parts.append("procesador al \(Int(cpu * 100)) %"); parts.append("memoria al \(Int(memory * 100)) %"); parts.append("\(Int(diskFree)) GB libres")
-        let worry = diskFree / diskTotal < 0.1 ? " Me noto algo hinchado: queda poco disco." : cpu > 0.85 ? " ¡Qué calor hace aquí!" : ""
-        return "Tu Mac: " + parts.joined(separator: ", ") + "." + worry
+        if hasBattery { parts.append(L("batería al \(Int(battery * 100)) %\(charging ? " y enchufado" : "")")) }
+        parts.append(L("procesador al \(Int(cpu * 100)) %")); parts.append(L("memoria al \(Int(memory * 100)) %")); parts.append(L("\(Int(diskFree)) GB libres"))
+        let worry = L(diskFree / diskTotal < 0.1 ? " Me noto algo hinchado: queda poco disco." : cpu > 0.85 ? " ¡Qué calor hace aquí!" : "")
+        return L("Tu Mac: ") + parts.joined(separator: ", ") + "." + worry
     }
 }
 
@@ -189,18 +189,18 @@ final class Day: ObservableObject {
     static let hour: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH:mm"; return f }()
     static func when(_ d: Date) -> String {
         let c = Calendar.current, h = hour.string(from: d)
-        if c.isDateInToday(d) { return "hoy a las \(h)" }
-        if c.isDateInTomorrow(d) { return "mañana a las \(h)" }
-        let f = DateFormatter(); f.locale = Locale(identifier: "es"); f.dateFormat = "d 'de' MMMM"
-        return "el \(f.string(from: d)) a las \(h)"
+        if c.isDateInToday(d) { return L("hoy a las \(h)") }
+        if c.isDateInTomorrow(d) { return L("mañana a las \(h)") }
+        let f = DateFormatter(); f.locale = Lang.locale; f.dateFormat = Lang.pick("d 'de' MMMM", "MMMM d")
+        return L("el \(f.string(from: d)) a las \(h)")
     }
     func summary(tomorrow: Bool) -> String {
         let c = Calendar.current, inDay: (Date) -> Bool = { tomorrow ? c.isDateInTomorrow($0) : c.isDateInToday($0) }
-        var lines = events.filter { inDay($0.start) || ($0.allDay && !tomorrow) }.map { ($0.allDay ? "Todo el día" : Self.hour.string(from: $0.start)) + ": " + $0.title }
+        var lines = events.filter { inDay($0.start) || ($0.allDay && !tomorrow) }.map { ($0.allDay ? L("Todo el día") : Self.hour.string(from: $0.start)) + ": " + $0.title }
         lines += NoxApp.shared.save.reminders.filter { inDay($0.date) }.map { Self.hour.string(from: $0.date) + ": " + $0.text }
         let day = tomorrow ? "Mañana" : "Hoy"
-        if lines.isEmpty { return "\(day) no tienes nada apuntado." + (allowed ? "" : " Aún no puedo ver tu calendario: conéctalo en Tu día.") }
-        return "\(day):\n" + lines.sorted().joined(separator: "\n")
+        if lines.isEmpty { return L("\(day) no tienes nada apuntado.") + (allowed ? "" : L(" Aún no puedo ver tu calendario: conéctalo en Tu día.")) }
+        return L(day) + ":\n" + lines.sorted().joined(separator: "\n")
     }
 }
 

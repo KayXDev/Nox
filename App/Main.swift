@@ -48,6 +48,32 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if CommandLine.arguments.contains("--reabrir") { Permits.reopen(); return }
         if CommandLine.arguments.contains("--termtest") { Dev.termtest(); return }
+        if CommandLine.arguments.contains("--updatetest") { Dev.updatetest(); return }
+        if CommandLine.arguments.contains("--dictadotest") { Dev.reworktest(); return }
+        if CommandLine.arguments.contains("--idiomas") { Task { let l = await Dictation.languages(); print("\(l.count) idiomas: " + l.map { "\($0.1) [\($0.0)]" }.joined(separator: ", ")); exit(0) }; RunLoop.main.run() }
+        // Para probar los idiomas: qué contesta Nox a una orden y cómo queda un texto de la interfaz.
+        if let i = CommandLine.arguments.firstIndex(of: "--orden"), CommandLine.arguments.count > i + 1 {
+            print("[\(Lang.code)] " + (Commands.run(CommandLine.arguments[i + 1]) ?? "(va al modelo)")); exit(0)
+        }
+        if let i = CommandLine.arguments.firstIndex(of: "--texto"), CommandLine.arguments.count > i + 1 { print("[\(Lang.code)] " + LP(CommandLine.arguments[i + 1])); exit(0) }
+        if let i = CommandLine.arguments.firstIndex(of: "--ventana"), CommandLine.arguments.count > i + 2 {
+            let at = CGPoint(x: Double(CommandLine.arguments[i + 1]) ?? 0, y: Double(CommandLine.arguments[i + 2]) ?? 0)
+            Task { print(await Carry.probe(at)); exit(0) }; RunLoop.main.run()
+        }
+        if CommandLine.arguments.contains("--telegramtest") {
+            Task {
+                let t = Telegram.shared
+                t.find(); for _ in 0..<80 where t.busy { try? await Task.sleep(for: .milliseconds(50)) }
+                print("chat: \(NoxApp.shared.save.telegramChat) · \(t.note)")
+                t.tell(AgentSession(id: "s", agent: "Claude Code", project: "tienda", cwd: "/tmp/tienda"), "Ha terminado."); try? await Task.sleep(for: .milliseconds(600))
+                NoxApp.shared.save.telegram = false
+                t.tell(AgentSession(id: "s", agent: "Codex", project: "api", cwd: "/tmp/api"), "No debería salir."); try? await Task.sleep(for: .milliseconds(400))
+                exit(0)
+            }
+            RunLoop.main.run()
+        }
+        if CommandLine.arguments.contains("--correotest") { Dev.correotest(); RunLoop.main.run() }
+        if CommandLine.arguments.contains("--codexplan") { print(CodexPlan.read().map { "\($0.short) (plan \($0.plan))" } ?? "sin datos"); exit(0) }
         if CommandLine.arguments.contains("--githubtest") { Dev.githubtest(); return }
         if let i = CommandLine.arguments.firstIndex(of: "--film"), i + 1 < CommandLine.arguments.count { Dev.film(CommandLine.arguments[i + 1]); return }
         if let i = CommandLine.arguments.firstIndex(of: "--tour"), i + 1 < CommandLine.arguments.count { Dev.tour(CommandLine.arguments[i + 1]); return }
@@ -63,7 +89,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         MacInfo.shared.refresh()
         if !HookInstaller.connected.isEmpty { try? HookInstaller.refreshRelay() }
         Island.shared.start(); Agents.shared.start(); Music.shared.start(); Day.shared.start(); Ear.shared.watch()
-        menu(); shortcut()
+        menu(); shortcut(); Updater.shared.start(); SettingsWindow.dock()
         if CommandLine.arguments.contains("--gasto") { Dev.cost() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { MainActor.assumeIsolated { Island.shared.warm() } }
 
@@ -75,21 +101,30 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Sound.play(.start)
     }
     func applicationWillTerminate(_ n: Notification) { Recorder.shared.keep(); NoxApp.shared.flushSave(); Agents.shared.server.stop(); Music.shared.stop() }
-    func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows f: Bool) -> Bool { NoxApp.shared.show(.home); return false }
+    /// Un clic en su icono del Dock abre los ajustes; sin Dock, como siempre, asoma en el notch.
+    func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows f: Bool) -> Bool {
+        if NSApp.activationPolicy() == .regular { SettingsWindow.show() } else { NoxApp.shared.show(.home) }
+        return false
+    }
 
     private func menu() {
         let i = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         i.button?.image = NSImage(systemSymbolName: "moon.stars.fill", accessibilityDescription: "Nox")
         let m = NSMenu()
         for (t, s, k) in [("Abrir Nox", #selector(openIt), ""), ("Dictar", #selector(dictate), ""), ("Tomar notas de una llamada", #selector(notes), ""), ("Llevar al escritorio o al notch", #selector(desktop), ""), ("Ajustes…", #selector(settings), ","), ("Salir de Nox", #selector(quit), "q")] {
-            let e = NSMenuItem(title: t, action: s, keyEquivalent: k); e.target = self; m.addItem(e); if s == #selector(dictate) { dictateItem = e }
+            let e = NSMenuItem(title: L(t), action: s, keyEquivalent: k); e.target = self; m.addItem(e); if s == #selector(dictate) { dictateItem = e }
         }
         i.menu = m; item = i
 
         // Sin menú de edición, copiar y pegar no funcionan en los campos de texto.
-        let main = NSMenu(), edit = NSMenuItem(), sub = NSMenu(title: "Edición")
-        for (t, s, k) in [("Cortar", #selector(NSText.cut(_:)), "x"), ("Copiar", #selector(NSText.copy(_:)), "c"), ("Pegar", #selector(NSText.paste(_:)), "v"), ("Seleccionar todo", #selector(NSText.selectAll(_:)), "a")] { sub.addItem(NSMenuItem(title: t, action: s, keyEquivalent: k)) }
-        edit.submenu = sub; main.addItem(NSMenuItem()); main.addItem(edit); NSApp.mainMenu = main
+        let main = NSMenu(), edit = NSMenuItem(), sub = NSMenu(title: L("Edición"))
+        for (t, s, k) in [("Cortar", #selector(NSText.cut(_:)), "x"), ("Copiar", #selector(NSText.copy(_:)), "c"), ("Pegar", #selector(NSText.paste(_:)), "v"), ("Seleccionar todo", #selector(NSText.selectAll(_:)), "a")] { sub.addItem(NSMenuItem(title: L(t), action: s, keyEquivalent: k)) }
+        edit.submenu = sub
+        // Con Nox en el Dock, su menú tiene lo de cualquier app.
+        let own = NSMenuItem(), ownMenu = NSMenu(title: "Nox")
+        let prefs = NSMenuItem(title: L("Ajustes…"), action: #selector(settings), keyEquivalent: ","); prefs.target = self; ownMenu.addItem(prefs)
+        ownMenu.addItem(.separator()); ownMenu.addItem(NSMenuItem(title: L("Salir de Nox"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        own.submenu = ownMenu; main.addItem(own); main.addItem(edit); NSApp.mainMenu = main
     }
     @objc func openIt() { NoxApp.shared.show(.home) }
     @objc func dictate() { Dictation.shared.toggle(.anywhere) }
@@ -110,7 +145,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }, 2, specs, nil, nil)
         Keys.shared.changed = { [weak self] in
             let c = Keys.shared.combo(.voice)
-            self?.dictateItem?.title = c.map { "Dictar (\($0.label))" } ?? "Dictar"
+            self?.dictateItem?.title = L(c.map { "Dictar (\($0.label))" } ?? "Dictar")
         }
         Keys.shared.register()
     }
@@ -299,6 +334,10 @@ enum Dev {
                 y += sv.contentView.bounds.height - 60; n += 1
             }
         }
+        // El buscador, con algo escrito.
+        SettingsModel.shared.query = "telegram"; RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        if let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent("18-ajustes-busca.png")) }
+        SettingsModel.shared.query = ""
         let moods = LazyVGrid(columns: Array(repeating: GridItem(.fixed(150)), count: 5), spacing: 14) {
             ForEach(Mood.allCases, id: \.self) { m in VStack { Canvas { g, s in NoxArt(t: 2.3, mood: m).draw(g, s) }.frame(width: 120, height: 110); Text(m.rawValue).foregroundStyle(.white) } }
             ForEach([Stage.baby, .young], id: \.self) { st in VStack { Canvas { g, s in NoxArt(t: 2.3, stage: st).draw(g, s) }.frame(width: 120, height: 110); Text(String(describing: st)).foregroundStyle(.white) } }
@@ -369,6 +408,10 @@ enum Dev {
         check("sin hora no inventa una", Commands.parseReminder("recuérdame comprar pan", now: now) == nil)
         check("encuentra Safari", Commands.findApp("safari") != nil)
         check("no abre lo que no existe", Commands.run("abre la caja de pandora") == nil)
+        check("las órdenes también se entienden en inglés", Commands.run("open the pandora box") == nil && Commands.run("why is the sky blue?") == nil
+              && Commands.parseReminder("remind me to call Ana in 20 minutes", now: Date(timeIntervalSince1970: 0)).map { $0.0 == "Call Ana" && $0.1 == Date(timeIntervalSince1970: 1200) } == true
+              && Commands.parseReminder("remind me to call Ana tomorrow at 5pm").map { $0.0 == "Call Ana" && Calendar.current.isDateInTomorrow($0.1) && Calendar.current.component(.hour, from: $0.1) == 17 } == true
+              && Commands.parseReminder("remind me to stretch in half an hour", now: Date(timeIntervalSince1970: 0))?.1 == Date(timeIntervalSince1970: 1800))
         check("una pregunta normal va a Claude", Commands.run("¿por qué el cielo es azul?") == nil)
         var s = Save(); s.xp = 0; check("empieza como cría en nivel 1", s.level == 1 && s.stage == .baby)
         s.xp = 80; check("80 puntos es nivel 3, joven", s.level == 3 && s.stage == .young)
@@ -376,6 +419,51 @@ enum Dev {
         check("texto para WhatsApp", Commands.whatsapp("1 + 1 & más")?.absoluteString == "whatsapp://send?text=1%20%2B%201%20%26%20m%C3%A1s")
         let gh = #"{"data":{"viewer":{"pullRequests":{"nodes":[{"id":"a","title":"T","url":"https://github.com/x/y/pull/1","isDraft":false,"reviewDecision":null,"author":{"login":"x"},"repository":{"nameWithOwner":"x/y"},"commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"FAILURE"}}}]}}]}},"search":{"nodes":[{},{"id":"b","title":"U","url":"https://github.com/x/y/pull/2","isDraft":true,"repository":{"nameWithOwner":"x/y"},"commits":{"nodes":[{"commit":{"statusCheckRollup":null}}]}}]}}}"#
         let pulls = GitHub.parse(Data(gh.utf8)); check("lee las pull requests", pulls?.mine.first?.checks == "FAILURE" && pulls?.review.map(\.id) == ["b"] && pulls?.review.first?.checks == "")
+        let cdx = CodexPlan.parse(#"{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","primary":{"used_percent":12.4,"window_minutes":300,"resets_at":1800181879},"secondary":{"used_percent":40.0,"window_minutes":10080,"resets_at":1800181879},"plan_type":"plus"}}}"#)
+        let cdm = CodexPlan.parse(#"{"type":"event_msg","payload":{"rate_limits":{"primary":{"used_percent":0.0,"window_minutes":43200,"resets_at":1800181879},"secondary":null,"plan_type":"go"}}}"#)
+        check("lee el uso del plan de Codex", cdx?.short == "Plan: 12 % en 5 h · 40 % semanal" && cdm?.short == "Plan: 0 % del mes" && cdx?.plan == "plus" && CodexPlan.parse(#"{"type":"event_msg","payload":{"rate_limits":null}}"#) == nil && CodexPlan.parse("no es json rate_limits") == nil)
+        var lm = Provider.find("lmstudio")!; let lm0 = lm.base; lm.custom = "http://localhost:4321/v1"
+        check("los otros modelos van a su dirección", Provider.find("deepseek")?.base == "https://api.deepseek.com" && lm0 == "http://localhost:1234/v1" && Provider.others.filter(\.local).map(\.id) == ["ollama", "lmstudio"] && Provider.others.allSatisfy { $0.local || $0.base.hasPrefix("https://") } && Provider.find("claude") == nil && lm.custom.hasSuffix("4321/v1"))
+        let wins: [[String: Any]] = [
+            [kCGWindowLayer as String: 25, kCGWindowOwnerPID as String: 7, kCGWindowNumber as String: 1, kCGWindowOwnerName as String: "Barra", kCGWindowBounds as String: ["X": 0, "Y": 0, "Width": 1440, "Height": 30] as NSDictionary],
+            [kCGWindowLayer as String: 0, kCGWindowOwnerPID as String: 99, kCGWindowNumber as String: 2, kCGWindowOwnerName as String: "Nox", kCGWindowBounds as String: ["X": 100, "Y": 100, "Width": 500, "Height": 400] as NSDictionary],
+            [kCGWindowLayer as String: 0, kCGWindowOwnerPID as String: 7, kCGWindowNumber as String: 3, kCGWindowOwnerName as String: "Safari", kCGWindowBounds as String: ["X": 200, "Y": 150, "Width": 600, "Height": 500] as NSDictionary],
+            [kCGWindowLayer as String: 0, kCGWindowOwnerPID as String: 8, kCGWindowNumber as String: 4, kCGWindowOwnerName as String: "Notas", kCGWindowBounds as String: ["X": 0, "Y": 30, "Width": 1440, "Height": 870] as NSDictionary],
+        ]
+        func under(_ x: CGFloat, _ y: CGFloat) -> String? { Carry.window(at: CGPoint(x: x, y: 900 - y), in: wins, me: 99, screenHeight: 900)?.app }
+        check("soltar a Nox: la ventana de delante, nunca la suya ni la barra", under(300, 200) == "Safari" && under(120, 120) == "Notas" && under(700, 10) == nil && under(1000, 600) == "Notas" && Carry.window(at: CGPoint(x: 300, y: 700), in: wins, me: 99, screenHeight: 900)?.id == 3)
+        let post = [Letter(id: 1, subject: "Tu factura de diciembre", sender: "Luz y Gas <facturas@luz.example>", date: 3, read: false),
+                    Letter(id: 2, subject: "Reunión del jueves", sender: "Ana Ruiz <ana@ejemplo.com>", date: 2, read: false, flag: -1),
+                    Letter(id: 3, subject: "Oferta: FACTURA cero", sender: "Tienda <promo@tienda.example>", date: 1, read: true, flag: 3)]
+        let mr = [MailRule(field: "de", text: "ana@", action: "bandera0"), MailRule(field: "asunto", text: " Fáctura ", action: "leido"), MailRule(field: "asunto", text: "factura", action: "bandera3"), MailRule(field: "de", text: "  ", action: "bandera1")]
+        let mp = Mailbox.plan(post, mr)
+        check("reglas del correo: manda la primera que encaja y no repite lo ya hecho", mp.map(\.letter.id) == [1, 2] && mp[0].rule.action == "leido" && mp[1].rule.flag == 0 && mr[1].change(post[2]) == nil && !mr[3].matches(post[0]) && MailRule(action: "bandera9").flag == nil)
+        check("el correo solo marca y pone banderas: nunca envía, mueve ni borra", [Mailbox.stateCode, Mailbox.markCode, Mailbox.listCode].allSatisfy { c in ![".send(", "delete(", "move(", "junk"].contains { c.lowercased().contains($0) } } && Mailbox.stateCode.contains("flagIndex") && Mailbox.listCode.contains("flag:f") && !Mailbox.draftCode.contains(".send("))
+        let ups: [[String: Any]] = [["update_id": 1, "message": ["chat": ["id": -100123, "type": "group", "title": "Equipo"], "text": "x"]], ["update_id": 2, "message": ["chat": ["id": 5550001, "type": "private", "first_name": "Kai"], "text": "hola"]], ["update_id": 3, "edited_message": ["chat": ["id": 9, "type": "private"]]]]
+        check("Telegram: token con forma de token, y solo tu chat privado", Telegram.valid(("123456789:AA" + String(repeating: "x", count: 33))) && !Telegram.valid("hola") && !Telegram.valid("123456789:corto") && !Telegram.valid("123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw/../x") && Telegram.lastChat(ups)?.id == 5550001 && Telegram.lastChat(ups)?.name == "Kai" && Telegram.lastChat([[String: Any]]()) == nil)
+        check("el aviso de Telegram no lleva lo que escribió el agente", Telegram.text(project: "tienda", agent: "Claude Code", what: "Ha terminado.") == "tienda · Claude Code\nHa terminado.")
+        check("buscador de ajustes: sin tildes ni mayúsculas, y con varias palabras", SettingsView.hit(SettingsView.sections[8], "TELEGRAM") && SettingsView.hit(SettingsView.sections[4], "idioma dictado") && SettingsView.hit(SettingsView.words[1], "microfono") && !SettingsView.hit(SettingsView.sections[3], "telegram") && SettingsView.hit("lo que sea", "  ") && SettingsView.sections.count == 10 && (SettingsView.sections + SettingsView.words).contains { SettingsView.hit($0, "ollama") } && !(SettingsView.sections + SettingsView.words).contains { SettingsView.hit($0, "zzz") })
+        let bk = Book(["Hola": "Hello", "%@: terminado": "%@: done", "Lee %@": "Read %@", "%@ de %@ correos": "%2$@ emails, %1$@ shown", "Bandera %@": "Flag: %@", "roja": "red", "%@ %@": "%2$@ %1$@", "100 %% de %@": "100 %% of %@", "Aviso: %@": "Notice: %@"])
+        check("idiomas: textos fijos, con huecos, con huecos cambiados de sitio y unos dentro de otros", bk.say("Hola") == "Hello" && bk.say("tienda: terminado") == "tienda: done" && bk.say("Lee a.ts") == "Read a.ts" && bk.say("3 de 30 correos") == "30 emails, 3 shown" && bk.say("Bandera roja") == "Flag: red" && bk.say("100 % de batería") == "100 % of batería" && bk.say("Aviso: Lee b.ts") == "Notice: Read b.ts")
+        if CommandLine.arguments.contains("--idiomasver") { print(["Hola", "tienda: terminado", "Lee a.ts", "3 de 30 correos", "Bandera roja", "100 % de batería", "Aviso: Lee b.ts"].map { "\($0) -> \(bk.say($0) ?? "nada")" }.joined(separator: "\n")) }
+        check("idiomas: lo que no es de la interfaz se queda como está", bk.say("Hola a todos") == nil && bk.say("uno dos") == nil && bk.say(String(repeating: "x", count: 500) + ": terminado") == nil && Book.fill("%@ y %@", ["a"]) == "a y " && Book.fill("%3$@", ["a"]) == "")
+        let vs = VoiceStats(words: 1200, seconds: 480, streak: 4)
+        check("cuenta lo dictado", vs.pace == 150 && vs.saved == 22 && vs.line.contains("150 por minuto") && vs.line.contains("22 min ahorrados") && vs.line.contains("4 días seguidos") && VoiceStats(words: 1, seconds: 2, streak: 1).line == "1 palabra dictada · 30 por minuto")
+        do {
+            let a = NoxApp.shared, keep = a.save.days, f = NoxApp.dayFormat, cal = Calendar.current, now = Date()
+            a.save.days = [:]
+            for back in [1, 2, 3, 5] { a.save.days[f.string(from: cal.date(byAdding: .day, value: -back, to: now)!)] = ["dictados": 2, "palabras": 10] }
+            let open = a.streak("dictados", today: now)
+            a.tally("palabras", 7); a.tally("dictados", 1)
+            check("la racha no se rompe por no haber dictado aún hoy", open == 3 && a.streak("dictados", today: now) == 4 && a.total("palabras") == 47)
+            a.save.days = keep
+        }
+        var st = Save(); let s0 = st.style; st.polish = true; let s1 = st.style; st.voiceStyle = "prompt"
+        check("el modo de dictado respeta el ajuste antiguo", s0 == "tal" && s1 == "pulir" && st.style == "prompt")
+        check("compara versiones por números", Updater.newer("0.10.0", than: "0.9.4") && Updater.newer("0.7.4", than: "0.7.3") && !Updater.newer("0.7.3", than: "0.7.3") && !Updater.newer("0.7", than: "0.7.0") && Updater.newer("1.0", than: "0.99.9"))
+        let rel = #"{"tag_name":"v0.8.0","html_url":"https://github.com/KayXDev/Nox/releases/tag/v0.8.0","assets":[{"name":"Nox.dmg","browser_download_url":"https://github.com/KayXDev/Nox/releases/download/v0.8.0/Nox.dmg"}]}"#
+        check("lee la versión publicada", Updater.parse(Data(rel.utf8))?.version == "0.8.0")
+        check("no acepta descargas de otro sitio", [rel.replacingOccurrences(of: "https://github.com/KayXDev/Nox/releases/download", with: "https://github.com/otro/Nox/releases/download"), rel.replacingOccurrences(of: "https://github.com/KayXDev", with: "https://ejemplo.com/KayXDev"), rel.replacingOccurrences(of: "https://github.com/KayXDev/Nox/releases/download", with: "http://github.com/KayXDev/Nox/releases/download"), rel.replacingOccurrences(of: "\"tag_name\":\"v0.8.0\"", with: "\"tag_name\":\"v0.8.0\",\"prerelease\":true"), rel.replacingOccurrences(of: "v0.8.0\",\"html", with: "v0.8.0; rm\",\"html")].allSatisfy { Updater.parse(Data($0.utf8)) == nil })
         let inApp = TermPlace(["app": Jump.claudeApp, "host": "local_09f5-ab12"])
         check("en la app de Claude va a la sesión exacta", Jump.link(inApp)?.absoluteString == "claude://code/continue?session=local_09f5-ab12" && Jump.link(TermPlace(["app": "com.apple.Terminal", "host": "local_1"])) == nil && Jump.link(TermPlace(["app": Jump.claudeApp])) == nil)
         check("solo acepta sesiones de la app con su forma exacta", ["local_1&q=x", "local_", "otra", "local_a b", "local_a/../b"].allSatisfy { TermPlace(["app": Jump.claudeApp, "host": $0]).host.isEmpty })
@@ -484,6 +572,45 @@ enum Dev {
                     check("conecta \(t.name) en su propio archivo", g.count == t.events.count && (one?["command"] as? String)?.hasSuffix("--agent \(t.id)") == true && one?["timeout"] as? Int == 10 * t.unit && t.settings.path.hasPrefix(Store.home.path))
                     try HookInstaller.remove(t); check("desconecta \(t.name)", !HookInstaller.installed(t))
                 }
+                // Los que Nox solo mira: cada uno apunta los avisos a su manera.
+                func obj(_ t: HookTarget) -> [String: Any] { (try? JSONSerialization.jsonObject(with: Data(contentsOf: t.settings))) as? [String: Any] ?? [:] }
+                func txt(_ t: HookTarget) -> String { (try? String(contentsOf: t.settings, encoding: .utf8)) ?? "" }
+                let fm = FileManager.default
+                try HookInstaller.install(.cursor); try HookInstaller.install(.cursor)
+                let cu = obj(.cursor)["hooks"] as? [String: [[String: Any]]] ?? [:]
+                check("Cursor: avisos sueltos, sin duplicar y sin el que decide permisos", obj(.cursor)["version"] as? Int == 1 && cu.count == 6 && cu["stop"]?.count == 1 && (cu["stop"]?[0]["command"] as? String)?.hasSuffix("--agent cursor") == true && cu["preToolUse"] == nil && cu["beforeShellExecution"] == nil)
+                try HookInstaller.remove(.cursor); check("desconecta Cursor", !HookInstaller.installed(.cursor) && obj(.cursor)["hooks"] == nil)
+                try HookInstaller.install(.copilot)
+                let co = obj(.copilot)["hooks"] as? [String: [[String: Any]]] ?? [:]
+                check("Copilot: archivo propio y el evento va en la orden", co.count == 8 && (co["agentStop"]?[0]["bash"] as? String)?.hasSuffix("--agent copilot --event agentStop") == true && co["agentStop"]?[0]["timeoutSec"] as? Int == 10 && co["permissionRequest"] == nil && HookInstaller.installed(.copilot))
+                try HookInstaller.remove(.copilot); check("al desconectar Copilot su archivo se va", !fm.fileExists(atPath: HookTarget.copilot.settings.path))
+                try Data(#"{"otro":{"Stop":[{"type":"command","command":"x"}]}}"#.utf8).write(to: HookTarget.antigravity.settings)
+                try HookInstaller.install(.antigravity)
+                let an = obj(.antigravity)["nox"] as? [String: [[String: Any]]] ?? [:]
+                check("Antigravity: bajo su propio nombre, sin tocar lo de otros", an.count == 4 && an["PostToolUse"]?[0]["matcher"] as? String == "*" && an["Stop"]?[0]["command"] != nil && an["PreToolUse"] == nil && obj(.antigravity)["otro"] != nil)
+                try HookInstaller.remove(.antigravity); check("desconecta Antigravity", obj(.antigravity)["nox"] == nil && obj(.antigravity)["otro"] != nil)
+                try HookInstaller.install(.muse)
+                check("Muse Code: con la versión de esquema que exige", obj(.muse)["schema_version"] as? Int == 1 && (obj(.muse)["hooks"] as? [String: Any])?.count == 9 && (obj(.muse)["hooks"] as? [String: Any])?["PermissionRequest"] == nil)
+                try HookInstaller.remove(.muse)
+                try Data("model: uno\nlista:\n  - a\n".utf8).write(to: HookTarget.hermes.settings)
+                try HookInstaller.install(.hermes); try HookInstaller.install(.hermes)
+                let he = txt(.hermes)
+                check("Hermes: un bloque marcado al final, una sola vez", he.hasPrefix("model: uno\nlista:\n  - a\n# >>> nox") && he.components(separatedBy: "hooks:").count == 2 && he.contains("  pre_tool_call:\n    - command: \"'") && he.contains("--agent hermes\"\n      timeout: 10") && HookInstaller.installed(.hermes))
+                try HookInstaller.remove(.hermes); check("desconectar Hermes deja su archivo como estaba", txt(.hermes) == "model: uno\nlista:\n  - a\n")
+                try Data("hooks:\n  pre_tool_call: []\n".utf8).write(to: HookTarget.hermes.settings)
+                check("Hermes con avisos propios: no se toca", (try? HookInstaller.install(.hermes)) == nil && txt(.hermes) == "hooks:\n  pre_tool_call: []\n")
+                try? fm.removeItem(at: HookTarget.hermes.settings)
+                for t in [HookTarget.opencode, .amp] {
+                    try HookInstaller.install(t)
+                    let js = txt(t)
+                    check("\(t.name): un archivo que solo mira", js.hasPrefix("// Nox:") && js.contains("const HOOK = \"\(HookInstaller.relay.path)\"") && js.contains("[\"--agent\", agent]") && !js.contains("action:") && !js.contains("throw") && HookInstaller.installed(t))
+                    try HookInstaller.remove(t); check("desconecta \(t.name)", !fm.fileExists(atPath: t.settings.path))
+                }
+                check("Amp no se apunta a lo que decide si una herramienta corre", !txt(.amp).contains("tool.call"))
+                try Data("export default {}".utf8).write(to: HookTarget.amp.settings)
+                check("un archivo de otro con ese nombre no se pisa", (try? HookInstaller.install(.amp)) == nil && (try? HookInstaller.remove(.amp)) == nil && txt(.amp) == "export default {}")
+                try? fm.removeItem(at: HookTarget.amp.settings)
+                check("diez agentes, y solo dos contestan permisos", HookTarget.all.count == 10 && HookTarget.all.filter { !$0.waits.isEmpty }.map(\.id) == ["claude", "codex"] && HookTarget.all.filter(\.watchOnly).count == 7)
             } catch { check("instalador: \(error.localizedDescription)", false) }
             try? Data("{ roto".utf8).write(to: cfg)
             check("no toca un archivo que no entiende", (try? HookInstaller.install(.claude)) == nil && (try? String(contentsOf: cfg, encoding: .utf8)) == "{ roto")
@@ -564,6 +691,7 @@ enum Dev {
         let rule = #"[{"type":"addRules","behavior":"allow","destination":"localSettings","rules":[{"toolName":"Bash","ruleContent":"ls:*"}]}]"#
         let perm = #"{"session_id":"s1","cwd":"/tmp/tienda","hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"ls"},"permission_suggestions":\#(rule)}"#
         let ask = #"{"session_id":"s1","cwd":"/tmp/tienda","hook_event_name":"PreToolUse","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"¿Base?","header":"B","multiSelect":false,"options":[{"label":"SQLite","description":""},{"label":"Postgres","description":""}]}]}}"#
+        func ses(_ id: String) -> AgentSession? { agents.sessions.first { $0.id == id } }
         let cases: [(String, String, String?, (String) -> Bool)] = [
             ("evento normal no bloquea", #"{"session_id":"s1","cwd":"/tmp/tienda","hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"/a/b.ts"}}"#, nil, { $0.isEmpty }),
             ("una edición aparece antes de guardarse", #"{"session_id":"s1","cwd":"/tmp/tienda","hook_event_name":"PreToolUse","tool_name":"Edit","tool_use_id":"t1","tool_input":{"file_path":"/a/iva.ts","old_string":"a\nb","new_string":"a\nc\nd"}}"#, nil, { o in o.isEmpty && agents.watching?.change.name == "iva.ts" && agents.watching?.change.state == .running && agents.watching?.change.plus == 2 && agents.watching?.change.minus == 1 }),
@@ -583,12 +711,32 @@ enum Dev {
             ("Gemini guarda", #"{"session_id":"g1","cwd":"/tmp/gemini","nox":"gemini","hook_event_name":"AfterTool","tool_name":"replace","tool_input":{"file_path":"/g/x.py","old_string":"a","new_string":"b"}}"#, nil, { _ in agents.sessions.first { $0.id == "g1" }?.changes.map(\.state) == [.done] }),
             ("Gemini termina", #"{"session_id":"g1","cwd":"/tmp/gemini","nox":"gemini","hook_event_name":"AfterAgent","prompt_response":"Listo"}"#, nil, { o in o == "{}" && agents.sessions.first { $0.id == "g1" }.map { $0.state == .done && $0.last == "Listo" } == true }),
             ("fin de la sesión", #"{"session_id":"s1","cwd":"/tmp/tienda","hook_event_name":"SessionEnd","reason":"other"}"#, nil, { _ in !agents.sessions.contains { $0.id == "s1" } }),
+            ("Cursor: escribes y sigue adelante", #"{"conversation_id":"u1","nox":"cursor","hook_event_name":"beforeSubmitPrompt","workspace_roots":["/tmp/web"],"prompt":"arregla el menú"}"#, nil, { o in o == #"{"continue":true}"# && ses("u1").map { $0.agent == "Cursor" && $0.project == "web" && $0.state == .thinking && $0.prompt == "arregla el menú" } == true }),
+            ("Cursor: un comando se ve al terminar", #"{"conversation_id":"u1","nox":"cursor","hook_event_name":"postToolUse","tool_name":"Shell","tool_input":{"command":"npm test"},"cwd":"/tmp/web"}"#, nil, { o in o.isEmpty && ses("u1")?.steps.last?.text == "npm test" }),
+            ("Cursor: una edición llega con su cambio", #"{"conversation_id":"u1","nox":"cursor","hook_event_name":"afterFileEdit","file_path":"/tmp/web/menu.ts","edits":[{"old_string":"a","new_string":"b\nc"}],"workspace_roots":["/tmp/web"]}"#, nil, { o in o.isEmpty && ses("u1").map { $0.changes.last?.name == "menu.ts" && $0.changes.last?.state == .done && $0.plus == 2 && $0.steps.count == 2 } == true }),
+            ("Cursor: la herramienta de escribir no se cuenta dos veces", #"{"conversation_id":"u1","nox":"cursor","hook_event_name":"postToolUse","tool_name":"Write","tool_input":{"path":"/tmp/web/menu.ts"}}"#, nil, { o in o.isEmpty && ses("u1")?.steps.count == 2 }),
+            ("Cursor termina", #"{"conversation_id":"u1","nox":"cursor","hook_event_name":"stop","status":"completed"}"#, nil, { _ in ses("u1")?.state == .done }),
+            ("Cursor con los hooks de Claude Code se llama Cursor", #"{"conversation_id":"u2","session_id":"u2","cwd":"/tmp/web","hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"/a.ts"}}"#, nil, { o in o.isEmpty && ses("u2")?.agent == "Cursor" }),
+            ("Copilot: el evento viene en la orden", #"{"sessionId":"k1","nox":"copilot","nox_event":"preToolUse","cwd":"/tmp/api","toolName":"bash","toolArgs":"{\"command\":\"go build\"}"}"#, nil, { o in o.isEmpty && ses("k1").map { $0.agent == "Copilot" && $0.state == .working && $0.steps.last?.text == "go build" } == true }),
+            ("Copilot te espera", #"{"sessionId":"k1","nox":"copilot","nox_event":"notification","cwd":"/tmp/api","hook_event_name":"Notification","notification_type":"permission_prompt","message":"x"}"#, nil, { o in o.isEmpty && ses("k1")?.state == .waiting }),
+            ("Copilot termina", #"{"sessionId":"k1","nox":"copilot","nox_event":"agentStop","cwd":"/tmp/api","stopReason":"end_turn"}"#, nil, { _ in ses("k1")?.state == .done }),
+            ("Antigravity: mensaje nuevo", #"{"hookEventName":"PreInvocation","nox":"antigravity","conversationId":"a1","cwd":"/tmp/app","lastUserInput":"haz la portada","invocationNum":0}"#, nil, { o in o == "{}" && ses("a1").map { $0.agent == "Antigravity" && $0.prompt == "haz la portada" } == true }),
+            ("Antigravity edita", #"{"hookEventName":"PostToolUse","nox":"antigravity","conversationId":"a1","cwd":"/tmp/app","toolCall":{"id":"x1","name":"edit_file","args":{"Path":"/tmp/app/home.tsx","Target":"uno","Replacement":"dos"}}}"#, nil, { o in o == "{}" && ses("a1").map { $0.steps.last?.text == "Edita home.tsx" && $0.changes.last?.state == .done } == true }),
+            ("Antigravity: otra vuelta del modelo no borra el turno", #"{"hookEventName":"PreInvocation","nox":"antigravity","conversationId":"a1","cwd":"/tmp/app","lastUserInput":"haz la portada","invocationNum":1}"#, nil, { _ in ses("a1")?.steps.count == 1 }),
+            ("Hermes trabaja", #"{"hook_event_name":"pre_tool_call","nox":"hermes","session_id":"h1","cwd":"/tmp/bot","tool_name":"terminal","tool_input":{"command":"pytest"}}"#, nil, { o in o.isEmpty && ses("h1").map { $0.agent == "Hermes" && $0.quiet && $0.steps.last?.text == "pytest" } == true }),
+            ("Muse Code: un permiso solo avisa, sin tarjeta", #"{"hook_event_name":"PermissionRequest","nox":"muse","session_id":"mu1","cwd":"/tmp/red","tool_name":"shell","tool_input":{"command":"rm x"}}"#, nil, { o in o.isEmpty && ses("mu1").map { $0.agent == "Muse Code" && $0.state == .waiting } == true }),
+            ("Muse Code escribe un archivo", #"{"hook_event_name":"PreToolUse","nox":"muse","session_id":"mu1","cwd":"/tmp/red","tool_name":"write_file","tool_use_id":"w1","tool_input":{"path":"/tmp/red/a.py","content":"x\n"}}"#, nil, { _ in ses("mu1")?.steps.last?.text == "Escribe a.py" }),
+            ("Amp: lo que manda su archivo", #"{"hook_event_name":"PostToolUse","nox":"amp","session_id":"T-1","cwd":"/tmp/amp","tool_name":"shell_command","tool_input":{"command":"make"},"tool_use_id":"q1"}"#, nil, { o in o.isEmpty && ses("T-1").map { $0.agent == "Amp" && $0.steps.last?.text == "make" } == true }),
+            ("OpenCode: lo que manda su archivo", #"{"hook_event_name":"PreToolUse","nox":"opencode","session_id":"o1","cwd":"/tmp/oc","tool_name":"read","tool_input":{"filePath":"/tmp/oc/b.rs"},"tool_use_id":"r1"}"#, nil, { o in o.isEmpty && ses("o1").map { $0.agent == "OpenCode" && $0.steps.last?.text == "Lee b.rs" } == true }),
         ]
         Task {
             var bad = 0
             for (name, json, act, ok) in cases {
                 let p = Process(), i = Pipe(), o = Pipe()
-                p.executableURL = hook; p.arguments = ["--agent", json.contains("\"nox\":\"codex\"") ? "codex" : json.contains("\"nox\":\"gemini\"") ? "gemini" : "claude"]; p.standardInput = i; p.standardOutput = o
+                func mark(_ k: String) -> String? { json.range(of: "\"\(k)\":\"[a-zA-Z]+\"", options: .regularExpression).map { String(json[$0].dropFirst(k.count + 4).dropLast()) } }
+                p.executableURL = hook; p.arguments = ["--agent", mark("nox") ?? "claude"] + (mark("nox_event").map { ["--event", $0] } ?? []); p.standardInput = i; p.standardOutput = o
+                // Como lo lanzaría Cursor: sin la marca que pone Claude Code.
+                if json.contains("\"conversation_id\""), mark("nox") == nil { var env = ProcessInfo.processInfo.environment; env["CLAUDE_CODE_ENTRYPOINT"] = nil; p.environment = env }
                 try? p.run(); i.fileHandleForWriting.write(Data(json.utf8)); try? i.fileHandleForWriting.close()
                 if let act {
                     for _ in 0..<100 where agents.asks.isEmpty { try? await Task.sleep(for: .milliseconds(20)) }
@@ -695,6 +843,30 @@ enum Dev {
     }
 
     /// Manda un mensaje real por el chat: --chattest "texto" [archivo].
+    /// Ordenar el correo y deshacerlo, con un Mail de mentira que apunta lo que se le pide.
+    static func correotest() {
+        guard ProcessInfo.processInfo.environment["NOX_HOME"] != nil else { print("Falta NOX_HOME"); exit(2) }
+        let m = Mailbox.shared, app = NoxApp.shared, log = Bag()
+        app.save.sound = false
+        m.fake = { code, args in log.add("\(code == Mailbox.stateCode ? "estado" : "otro") \(args.joined(separator: ","))\n"); return Data() }
+        m.letters = [Letter(id: 1, subject: "Tu factura", sender: "Luz <f@luz.example>", date: 3, read: false), Letter(id: 2, subject: "Hola", sender: "Ana <ana@ejemplo.com>", date: 2, read: false, flag: -1),
+                     Letter(id: 3, subject: "Otra factura", sender: "Gas <g@gas.example>", date: 1, read: true, flag: 4)]
+        app.save.mailRules = [MailRule(field: "asunto", text: "factura", action: "bandera3"), MailRule(field: "de", text: "ana", action: "leido")]
+        Task {
+            var bad = 0
+            func check(_ n: String, _ ok: Bool) { print((ok ? "bien  " : "FALLA ") + n + (ok ? "" : "  " + log.text)); if !ok { bad += 1 } }
+            await m.sort()
+            check("ordena: banderas y leídos, cada uno con una sola orden", log.text == "estado 1,,3\nestado 2,1,\nestado 3,,3\n" && m.letters.map { $0.flag ?? -1 } == [3, -1, 3] && m.letters.map(\.read) == [false, true, true])
+            check("apunta cómo estaba cada correo", m.undo == [.init(id: 1, read: false, flag: -1), .init(id: 2, read: false, flag: -1), .init(id: 3, read: true, flag: 4)])
+            await m.sort(); check("ordenar otra vez no toca nada", log.text.components(separatedBy: "\n").count == 4)
+            await m.unsort()
+            check("deshacer lo deja como estaba", m.letters.map { $0.flag ?? -1 } == [-1, -1, 4] && m.letters.map(\.read) == [false, false, true] && m.undo.isEmpty && log.text.hasSuffix("estado 1,0,-1\nestado 2,0,-1\nestado 3,1,4\n"))
+            m.toggleFlag(m.letters[1]); m.toggleRead(m.letters[2]); try? await Task.sleep(for: .milliseconds(200))
+            check("bandera y leído a mano", m.letters[1].flag == 0 && m.letters[2].read == false)
+            print(bad == 0 ? "Todo bien" : "\(bad) fallos"); exit(bad == 0 ? 0 : 1)
+        }
+    }
+
     static func chattest(_ args: [String]) {
         guard ProcessInfo.processInfo.environment["NOX_HOME"] != nil, let text = args.first else { print("Falta NOX_HOME o el texto"); exit(2) }
         NoxApp.shared.save.sound = false
@@ -795,7 +967,7 @@ enum Dev {
             try? await Task.sleep(for: .milliseconds(300))
             check("Intro envía y Nox sale de caza", app.hunting && Chat.shared.messages.count == 2)
             let shown = { NSApp.windows.filter(\.isVisible).count }, n = shown()
-            Island.shared.toggleDesktop(); try? await Task.sleep(for: .milliseconds(300)); check("sale al escritorio", app.onDesktop && shown() == n + 1)
+            Island.shared.toggleDesktop(); try? await Task.sleep(for: .milliseconds(300)); check("sale al escritorio (\(app.onDesktop), ventanas \(n) → \(shown()): \(NSApp.windows.filter(\.isVisible).map { "\($0.className) \(Int($0.frame.width))×\(Int($0.frame.height))" }.joined(separator: ", ")))", app.onDesktop && shown() == n + 1)
             Island.shared.toggleDesktop(); try? await Task.sleep(for: .milliseconds(300)); check("vuelve al notch", !app.onDesktop && shown() == n)
             // Atajos: elegir otro, rechazar uno malo y que el nuevo funcione de verdad.
             let keys = Keys.shared; Main.delegate.shortcut()
@@ -1091,6 +1263,16 @@ enum Dev {
             while m.asking || Morning.shared.telling { try? await Task.sleep(for: .milliseconds(200)) }
             print("sesiones: \(m.answer)\ndía: \(Morning.shared.story)\notra app con el micro: \(Ear.micInUse()), micro elegido: \(RoomMic.device()?.localizedName ?? "ninguno")"); exit(0)
         }
+    }
+    /// Con Claude de verdad: traducir un dictado y convertir otro en prompt, con una palabra guardada por medio.
+    static func reworktest() {
+        Task {
+            let words = [Swap(say: "cálix", write: "Kayx")]
+            async let en = Dictation.rework("eh hola soy cálix mañana no puedo ir a la reunión o sea la pasamos al jueves vale", words, style: "traducir", into: "en")
+            async let pr = Dictation.rework("a ver quiero que en la tienda el botón de pagar esté desactivado si el carrito está vacío y eh que salga un aviso y que tenga pruebas", words, style: "prompt", into: "en")
+            print("traducido: \(await en ?? "nada")\nprompt: \(await pr ?? "nada")"); exit(0)
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(60)); exit(4)
     }
     /// Cuánto tarda y ocupa leer tus sesiones. Solo cifras.
     static func memorytest() {

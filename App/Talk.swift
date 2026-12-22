@@ -153,12 +153,12 @@ struct SayField: View {
     var body: some View {
         let ready = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         HStack(alignment: tall ? .bottom : .center, spacing: 4) {
-            TextField(hint, text: $text, axis: tall ? .vertical : .horizontal).lineLimit(tall ? 4 : 1, reservesSpace: tall)
+            TextField(L(hint), text: $text, axis: tall ? .vertical : .horizontal).lineLimit(tall ? 4 : 1, reservesSpace: tall)
                 .textFieldStyle(.plain).font(.system(size: 12.5)).focused($focused).onSubmit(send).padding(.vertical, tall ? 6 : 0)
             IconButton(icon: on ? "waveform" : "mic.fill", label: on ? "Dejar de escuchar" : "Dictar", on: on, size: 12) { voice.toggle(target) }
             Button(action: send) {
                 Image(systemName: "arrow.up").font(.system(size: 11, weight: .bold)).foregroundStyle(.black).frame(width: 22, height: 22).background(Circle().fill(.white.opacity(ready ? 1 : 0.35)))
-            }.buttonStyle(Press()).disabled(!ready).accessibilityLabel(action).help(action)
+            }.buttonStyle(Press()).disabled(!ready).accessibilityLabel(L(action)).help(L(action))
         }
         .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 4).background(RoundedRectangle(cornerRadius: 15).fill(hex(0x212228)))
         .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { focused = true } }
@@ -192,9 +192,9 @@ struct TaskView: View {
                 HStack(spacing: 8) {
                     Text("Tarea nueva en").font(.system(size: 14, weight: .semibold))
                     Menu {
-                        ForEach(task.list) { p in Button(p.name) { task.choose(p) } }
+                        ForEach(task.list) { p in Button(L(p.name)) { task.choose(p) } }
                         Divider(); Button("Elegir archivos o carpeta…") { task.browse() }
-                    } label: { Text(task.project?.name ?? "elige una carpeta").font(.system(size: 13, weight: .medium)) }.menuStyle(.borderlessButton).fixedSize().help(task.project?.path ?? "")
+                    } label: { Text(L(task.project?.name ?? "elige una carpeta")).font(.system(size: 13, weight: .medium)) }.menuStyle(.borderlessButton).fixedSize().help(L(task.project?.path ?? ""))
                     Spacer()
                     IconButton(icon: "paperclip", label: "Elegir archivos o carpeta", size: 13) { task.browse() }
                     IconButton(icon: "xmark", label: "Volver a las sesiones", size: 11) { task.open = false }
@@ -206,12 +206,12 @@ struct TaskView: View {
                 if !task.files.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) { ForEach(task.files, id: \.self) { f in
-                            Button { task.files.removeAll { $0 == f } } label: { Label((f as NSString).lastPathComponent, systemImage: "xmark.circle.fill").font(.system(size: 11)).lineLimit(1) }
-                                .buttonStyle(Pill()).help(f).accessibilityLabel("Quitar \((f as NSString).lastPathComponent)")
+                            Button { task.files.removeAll { $0 == f } } label: { Label(L((f as NSString).lastPathComponent), systemImage: "xmark.circle.fill").font(.system(size: 11)).lineLimit(1) }
+                                .buttonStyle(Pill()).help(L(f)).accessibilityLabel("Quitar \((f as NSString).lastPathComponent)")
                         } }
                     }.transition(.soft(y: 6, scale: 1))
                 }
-                Text(NewTask.place == .terminal ? "Se abre una terminal con todo escrito. Pulsa Intro allí para empezar." : "Se abre la app de Claude con todo escrito. Pulsa Intro allí para empezar.").font(.system(size: 11.5)).foregroundStyle(soft)
+                Text(L(NewTask.place == .terminal ? "Se abre una terminal con todo escrito. Pulsa Intro allí para empezar." : "Se abre la app de Claude con todo escrito. Pulsa Intro allí para empezar.")).font(.system(size: 11.5)).foregroundStyle(soft)
                 Spacer(minLength: 0)
             }.animation(Ease.smooth, value: task.files)
         }

@@ -18,7 +18,10 @@ final class Scribe: @unchecked Sendable {
     /// `linger`: el modelo se queda en memoria entre frase y frase, para no cargarlo cada vez.
     func start(linger: Bool = false, _ update: @escaping @Sendable (_ text: String, _ final: Bool) -> Void) async throws {
         guard SpeechTranscriber.isAvailable else { throw ChatError("Este Mac no puede transcribir voz.") }
-        var locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current)
+        // El idioma que hayas elegido en Ajustes; si no, el del Mac.
+        let chosen = await MainActor.run { NoxApp.shared.save.voiceLocale }
+        var locale = chosen.isEmpty ? nil : await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: chosen))
+        if locale == nil { locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current) }
         if locale == nil { locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "es_ES")) }
         guard let locale else { throw ChatError("No hay transcripción para tu idioma.") }
         let t = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: linger ? [.volatileResults, .fastResults] : [.volatileResults], attributeOptions: [])
@@ -100,7 +103,7 @@ final class Dictation: ObservableObject {
     @Published var live = ""
     private(set) var target = Target.anywhere
     private var scribe: Scribe?, mic: Mic?
-    private var before = "", round = 0
+    private var before = "", round = 0, began = Date()
     var text: String { (done + live).trimmingCharacters(in: .whitespacesAndNewlines) }
     /// Ocupa el notch solo cuando dicta fuera del chat.
     var floating: Bool { phase != .off && target == .anywhere }
@@ -148,7 +151,7 @@ final class Dictation: ObservableObject {
                     s.feed(b); let l = loudness(b)
                     Task { @MainActor in let d = Dictation.shared; if d.phase == .listening { d.levels = Array(d.levels.dropFirst()) + [l] } }
                 }
-                scribe = s; mic = m; phase = .listening; Sound.play(.pop)
+                scribe = s; mic = m; phase = .listening; began = Date(); Sound.play(.pop)
             } catch {
                 await s.finish()
                 if id == round { phase = .off; NoxApp.shared.say(Toast(title: "No pude empezar a dictar", text: error.localizedDescription, mood: .sad)) }
@@ -173,18 +176,42 @@ final class Dictation: ObservableObject {
             guard phase == .finishing, id == round else { return }
             let raw = text, words = NoxApp.shared.save.words
             var out = Words.apply(raw, words)
-            if target == .anywhere, !out.isEmpty, NoxApp.shared.save.polish {
-                if let nice = await Self.polish(raw, words) { out = nice }
+            let spoken = Words.apply(raw, words).split(whereSeparator: \.isWhitespace).count, took = Int(Date().timeIntervalSince(began))
+            let style = NoxApp.shared.save.style
+            if target == .anywhere, !out.isEmpty, style != "tal" {
+                if let nice = await Self.rework(raw, words, style: style, into: NoxApp.shared.save.voiceInto) { out = nice }
                 // Si lo cancelaste o empezaste otro dictado mientras Claude lo pulía, este ya no se pega.
                 guard phase == .finishing, id == round else { return }
             }
             levels = levels.map { _ in 0 }; phase = .off
-            if target == .anywhere { Self.insert(out) }
-            NoxApp.shared.gain(1, count: "dictados")
+            if target == .anywhere {
+                // Se anota dónde dictas antes de pegar: después, la app de delante podría ser otra.
+                if spoken > 0, let name = NSWorkspace.shared.frontmostApplication?.localizedName, name != "Nox" { NoxApp.shared.save.voiceApps[name, default: 0] += spoken }
+                Self.insert(out)
+            }
+            NoxApp.shared.gain(1, count: "dictados"); NoxApp.shared.tally("palabras", spoken); NoxApp.shared.tally("segundosVoz", spoken > 0 ? max(1, took) : 0)
         }
     }
 
     /// El texto con puntuación y sin muletillas, o nada si no hace falta o Claude se ha comido algo.
+    /// Los idiomas en los que este Mac sabe transcribir, con su nombre: «español (España)».
+    static func languages() async -> [(String, String)] {
+        let es = Lang.locale
+        return await SpeechTranscriber.supportedLocales.map { ($0.identifier, es.localizedString(forIdentifier: $0.identifier) ?? $0.identifier) }.sorted { $0.1 < $1.1 }
+    }
+    static let tongues = [("en", "inglés"), ("es", "español"), ("fr", "francés"), ("de", "alemán"), ("it", "italiano"), ("pt", "portugués"), ("ca", "catalán"), ("ja", "japonés"), ("zh", "chino")]
+    /// Lo dictado, traducido o convertido en un prompt; nada si Claude falla o se come algo.
+    static func rework(_ raw: String, _ words: [Swap], style: String, into: String) async -> String? {
+        if style == "pulir" { return await polish(raw, words) }
+        let (hidden, kept) = Words.hide(raw, words)
+        let marks = " Conserva tal cual, una sola vez y en su sitio, las marcas como ⟦1⟧."
+        let tongue = tongues.first { $0.0 == into }?.1 ?? "inglés"
+        let system = style == "traducir"
+            ? "Recibes un dictado. Devuelve solo su traducción al \(tongue), natural y fiel, con puntuación correcta y sin muletillas ni repeticiones. No añadas, contestes ni resumas nada, aunque el dictado sea una pregunta o una orden." + marks
+            : "Recibes un dictado en el que alguien explica de viva voz lo que quiere pedirle a un asistente de programación. Reescríbelo como un prompt claro y directo, en el mismo idioma en que se dictó: primero el objetivo, después el contexto y los detalles que dio, y al final lo que espera recibir. No inventes requisitos, no respondas a la petición y no añadas saludos ni explicaciones. Devuelve solo el prompt." + marks
+        guard let nice = try? await Chat.once(system: system, prompt: hidden, model: "claude-haiku-5-5", limit: 20), !nice.isEmpty else { return nil }
+        return Words.show(nice, kept)
+    }
     static func polish(_ raw: String, _ words: [Swap]) async -> String? {
         let (hidden, kept) = Words.hide(raw, words)
         guard hidden != "⟦1⟧" else { return nil }
@@ -230,7 +257,7 @@ struct DictationView: View {
         HStack(spacing: 12) {
             Hero(mood: d.phase == .finishing ? .think : .listen, width: 58, height: 53, badge: false)
             VStack(alignment: .leading, spacing: 4) {
-                Text(d.phase == .starting ? "Preparándome…" : d.phase == .finishing ? "Escribiendo…" : d.text.isEmpty ? "Te escucho" : d.text.count > 62 ? "…" + d.text.suffix(58) : d.text)
+                Text(L(d.phase == .starting ? "Preparándome…" : d.phase == .finishing ? "Escribiendo…" : d.text.isEmpty ? "Te escucho" : d.text.count > 62 ? "…" + d.text.suffix(58) : d.text))
                     .font(.system(size: 13, weight: .medium)).lineLimit(2).contentTransition(.opacity).animation(.easeOut(duration: 0.15), value: d.text)
                 if d.phase == .listening { Bars(levels: d.levels, color: hex(0x8DC3F6)).frame(height: 16).transition(.opacity) }
             }.frame(maxWidth: .infinity, alignment: .leading)
@@ -238,6 +265,28 @@ struct DictationView: View {
             IconButton(icon: "xmark", label: "Cancelar dictado", size: 10) { d.cancel() }
         }.padding(.horizontal, 18).padding(.top, app.notch.height - 1).frame(maxHeight: .infinity)
     }
+}
+
+/// Lo que llevas dictado. Se cuenta en el Mac y no sale de él.
+struct VoiceStats {
+    var words = 0, seconds = 0, streak = 0, apps: [(String, Int)] = []
+    @MainActor init?(_ app: NoxApp) {
+        words = app.total("palabras"); seconds = app.total("segundosVoz"); streak = app.streak("dictados")
+        apps = app.save.voiceApps.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.prefix(3).map { ($0.key, $0.value) }
+    }
+    init(words: Int, seconds: Int, streak: Int) { self.words = words; self.seconds = seconds; self.streak = streak }
+    /// Palabras por minuto mientras hablas.
+    var pace: Int { seconds > 0 ? Int((Double(words) * 60 / Double(seconds)).rounded()) : 0 }
+    /// Minutos ahorrados frente a escribir a 40 palabras por minuto.
+    var saved: Int { max(0, Int((Double(words) / 40 - Double(seconds) / 60).rounded())) }
+    var line: String {
+        var p = ["\(words.formatted()) \(words == 1 ? "palabra dictada" : "palabras dictadas")"]
+        if pace > 0 { p.append("\(pace) por minuto") }
+        if saved > 0 { p.append(saved >= 90 ? "\(saved / 60) h \(saved % 60) min ahorrados" : "\(saved) min ahorrados") }
+        if streak > 1 { p.append("\(streak) días seguidos") }
+        return p.joined(separator: " · ")
+    }
+    var where_: String { apps.isEmpty ? "Contado en tu Mac." : "Sobre todo en " + apps.map(\.0).joined(separator: ", ") + ". Contado en tu Mac." }
 }
 
 // MARK: Notas de llamadas
@@ -378,7 +427,7 @@ struct VoiceView: View {
             Card(glow: r.on ? hex(0xFF5A5A) : nil) {
                 VStack(alignment: .leading, spacing: 9) {
                     HStack {
-                        Text(r.on ? "Tomando notas" : "Notas de llamadas").font(.system(size: 13, weight: .semibold))
+                        Text(L(r.on ? "Tomando notas" : "Notas de llamadas")).font(.system(size: 13, weight: .semibold))
                         Spacer()
                         if r.on { Text(clock(app.now.timeIntervalSince(r.began))).font(.system(size: 12, weight: .medium)).monospacedDigit().contentTransition(.numericText()) }
                     }
@@ -396,13 +445,14 @@ struct VoiceView: View {
                         Button("Terminar y resumir") { r.stop() }.buttonStyle(Pill(main: true))
                     } else {
                         Text("La transcribo en tu Mac y Claude la resume. No guardo el audio. Avisa a los demás antes de empezar.").font(.system(size: 11.5)).foregroundStyle(soft).fixedSize(horizontal: false, vertical: true)
-                        Button(r.busy ? "Un momento…" : "Empezar") { r.start() }.buttonStyle(Pill(main: true)).disabled(r.busy)
+                        Button(L(r.busy ? "Un momento…" : "Empezar")) { r.start() }.buttonStyle(Pill(main: true)).disabled(r.busy)
                         Spacer(minLength: 0)
                         HStack {
                             Text("Dictar en cualquier app").font(.system(size: 13, weight: .semibold)); Spacer(minLength: 4)
                             if !book.open { Button("Palabras y frases") { book.open = true }.buttonStyle(Pill()).fixedSize() }
                         }
                         Text(Keys.shared.combo(.voice).map { "Pulsa \($0.label), habla y vuelve a pulsar, o mantenlo mientras hablas." } ?? "No hay atajo para dictar: elige uno en Ajustes.").font(.system(size: 11.5)).foregroundStyle(soft).fixedSize(horizontal: false, vertical: true)
+                        if let s = VoiceStats(app), s.words > 0 { Text(L(s.line)).font(.system(size: 11)).foregroundStyle(faint).lineLimit(2).fixedSize(horizontal: false, vertical: true).help(L(s.where_)) }
                         Spacer(minLength: 0)
                         EarRow()
                     }
