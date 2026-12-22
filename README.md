@@ -6,14 +6,17 @@
 
 **A small bat that lives in your Mac's notch and keeps an eye on your day and your coding agents.**
 
+[![Release](https://img.shields.io/github/v/release/KayXDev/Nox?label=release&color=5B6CFF)](https://github.com/KayXDev/Nox/releases/latest)
 ![macOS 26+](https://img.shields.io/badge/macOS-26%2B-1C1D24)
 ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-M1%20or%20later-1C1D24)
 ![Swift](https://img.shields.io/badge/Swift-native-FF8A3D)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-5B6CFF)
 
-[Features](#features) · [Installation](#installation) · [Usage](#usage) · [Privacy](#privacy) · [FAQ](#faq)
+[Download](https://github.com/KayXDev/Nox/releases/latest) · [Features](#features) · [Installation](#installation) · [Usage](#usage) · [FAQ](#faq)
 
 <img src="Assets/overview.png" width="820" alt="Four views of Nox open below the notch: the home screen while Claude Code works on a project, a permission request with Deny and Allow buttons, a live diff of the file an agent is editing, and the summary of the day with meetings, reminders and unread mail">
+
+**[Watch the full tour](Assets/tour.mp4)**
 
 </div>
 
@@ -42,25 +45,28 @@ It is a native Swift app with no dependencies, no account and no server of its o
 | **Full-screen friendly** | Over a full-screen app or game, opening Nox and pressing its buttons does not take the keyboard away from it. |
 | **A pet, too** | Nox levels up, eats, hunts fireflies and brings things back. Dress it with 16 colors and 28 accessories, up to seven at a time. |
 
-<div align="center">
-<img src="Assets/outfits.png" width="720" alt="Fourteen versions of Nox in different colors, moods and outfits: wizard, party, winter, cowboy, king, pirate, beach and more">
-</div>
+### See it in action
+
+<table>
+<tr>
+<td width="50%"><img src="Assets/open.gif" alt="Nox peeks out of the notch and opens into its home screen"><br><b>Peek and open.</b> Hidden until you need it.</td>
+<td width="50%"><img src="Assets/agents.gif" alt="An agent works step by step, asks for permission and its code changes appear line by line"><br><b>Agents.</b> Steps, permissions and live code.</td>
+</tr>
+<tr>
+<td><img src="Assets/search-chat.gif" alt="Searching past Claude Code sessions with a question, then asking the chat how the Mac is doing"><br><b>Search and chat.</b> Past sessions and quick answers.</td>
+<td><img src="Assets/day.gif" alt="The month view with events, a new reminder being typed and the morning summary"><br><b>Your day.</b> Calendar, reminders and the morning summary.</td>
+</tr>
+<tr>
+<td><img src="Assets/music-voice.gif" alt="The music player, then dictation and the wake word shown on the closed notch"><br><b>Music and voice.</b> Playback, dictation and “Oye Nox”.</td>
+<td><img src="Assets/pet.gif" alt="Nox in its cave, then trying on colors and accessories from its wardrobe"><br><b>The pet.</b> A cave, a wardrobe and 16 colors.</td>
+</tr>
+</table>
 
 ## Installation
 
-There is no prebuilt download yet, so you build Nox on your Mac. It takes about a minute and needs only Apple's command line developer tools, not Xcode.
-
-```bash
-git clone https://github.com/KayXDev/Nox.git
-cd Nox
-./firma.sh    # once: creates a local signing certificate
-./build.sh    # creates build/Nox.app
-open build/Nox.app
-```
-
-To keep it, run `./dmg.sh`, open `Nox.dmg` and drag **Nox** onto **Applications**.
-
-`firma.sh` creates a self-signed certificate called “Nox (firma local)” in your login keychain. With it, macOS recognizes every build as the same app and keeps the permissions you have granted. It does not change the system's trust settings. Without it the build still works, but macOS asks for the permissions again after each build.
+1. Download `Nox.dmg` from the [latest release](https://github.com/KayXDev/Nox/releases/latest).
+2. Open it and drag **Nox** onto **Applications**.
+3. Open Nox. macOS blocks Nox the first time because it is not notarized by Apple. Go to **System Settings → Privacy & Security**, **scroll almost all the way to the bottom** and click **Open Anyway**. You only need to do this once.
 
 **Requirements:** a Mac with Apple silicon and macOS 26 or later.
 
@@ -141,12 +147,6 @@ Nox uses the best Spanish voice installed on your Mac, and a new Mac only has th
 </details>
 
 <details>
-<summary><b>macOS asks for the permissions again after every build</b></summary>
-<br>
-Run <code>./firma.sh</code> once and build again. From then on every build is signed with the same certificate.
-</details>
-
-<details>
 <summary><b>My full-screen game hides when I type in Nox</b></summary>
 <br>
 Opening Nox and pressing its buttons leaves the keyboard with the game. Typing needs the keyboard, so clicking a text field or using the chat shortcut takes it, as switching apps would.
@@ -159,6 +159,18 @@ macOS has no public API for what is playing in other apps. Nox relies on a priva
 </details>
 
 ## Building from source
+
+This builds Nox on your Mac and opens it. It takes about a minute and needs only Apple's command line developer tools, not Xcode:
+
+```bash
+git clone https://github.com/KayXDev/Nox.git
+cd Nox
+./firma.sh    # once: creates a local signing certificate
+./build.sh    # creates build/Nox.app
+open build/Nox.app
+```
+
+`firma.sh` creates a self-signed certificate called “Nox (firma local)” in your login keychain. With it, macOS recognizes every build as the same app and keeps the permissions you have granted. It does not change the system's trust settings. Without it the build still works, but macOS asks for the permissions again after each build.
 
 | Command | Result |
 |---|---|
@@ -176,6 +188,7 @@ NOX_HOME=$D NOX_CLAUDE_SETTINGS=$D/s.json $N --hooktest                        #
 NOX_HOME=$D NOX_CLAUDE_SETTINGS=$D/s.json $N --clicktest                       # clicks and typing on the real window
 NOX_HOME=$D NOX_CLAUDE_SETTINGS=$D/s.json $N --snapshot "$D/shots"             # a picture of every screen
 NOX_HOME=$D $N --film "$D/frames" --medir                                      # frame times of every transition
+NOX_HOME=$D NOX_CLAUDE_SETTINGS=$D/s.json $N --tour "$D/tour.mp4"              # records the video tour, with sample data
 ```
 
 ### Project structure
@@ -193,12 +206,6 @@ NOX_HOME=$D $N --film "$D/frames" --medir                                      #
 | `Hook/` | `nox-hook`, which carries agent events to Nox over a local socket |
 
 The code and its comments are in Spanish.
-
-## Acknowledgements
-
-Nox is inspired by the idea behind [Coucou](https://github.com/Louis-CFM/coucou). It shares none of its code, characters, icons or sounds.
-
-Nox is an independent project and is not affiliated with Apple, Anthropic, OpenAI or Google.
 
 ## Feedback
 

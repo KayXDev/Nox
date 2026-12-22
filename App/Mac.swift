@@ -104,7 +104,7 @@ final class Day: ObservableObject {
     /// Si ha cambiado el día desde la última vez, vuelve a hoy.
     func refresh() { let t = Calendar.current.startOfDay(for: Date()); if t != seen { seen = t; today() } }
     func loadMonth() {
-        guard allowed else { return }
+        guard allowed, !demoData else { return }
         let c = Calendar.current, days = MonthGrid.days(month), end = c.date(byAdding: .day, value: 1, to: days[41])!
         let all = store.events(matching: store.predicateForEvents(withStart: days[0], end: end, calendars: nil)).filter { $0.status != .canceled }.map(Self.make)
         byDay = Self.spread(all, days)

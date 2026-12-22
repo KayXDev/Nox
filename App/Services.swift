@@ -56,7 +56,7 @@ final class Mailbox: ObservableObject {
         Task { await reload() }
     }
     func reload() async {
-        guard NoxApp.shared.save.mail, working.isEmpty else { return }
+        guard NoxApp.shared.save.mail, working.isEmpty, !demoData else { return }
         working = "Mirando el correo…"; problem = ""
         do {
             do { letters = try JSONDecoder().decode([Letter].self, from: try await mail(Self.listCode)); if letters.isEmpty { problem = "No hay correos. Comprueba que tu cuenta está añadida en la app Mail." } }
@@ -217,7 +217,7 @@ final class GitHub: ObservableObject {
         return (list((data["viewer"] as? [String: Any])?["pullRequests"]), list(data["search"]))
     }
     func refresh() {
-        guard !loading else { return }
+        guard !loading, !demoData else { return }
         guard let path = Self.path else { problem = "Falta la herramienta gh de GitHub en este Mac."; return }
         loading = true; checked = Date()
         Task {

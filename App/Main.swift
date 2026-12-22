@@ -44,6 +44,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if CommandLine.arguments.contains("--termtest") { Dev.termtest(); return }
         if CommandLine.arguments.contains("--githubtest") { Dev.githubtest(); return }
         if let i = CommandLine.arguments.firstIndex(of: "--film"), i + 1 < CommandLine.arguments.count { Dev.film(CommandLine.arguments[i + 1]); return }
+        if let i = CommandLine.arguments.firstIndex(of: "--tour"), i + 1 < CommandLine.arguments.count { Dev.tour(CommandLine.arguments[i + 1]); return }
         if let i = CommandLine.arguments.firstIndex(of: "--voicetest"), i + 1 < CommandLine.arguments.count { Dev.voicetest(CommandLine.arguments[i + 1]); return }
         if let i = CommandLine.arguments.firstIndex(of: "--eartest") { Dev.eartest(Array(CommandLine.arguments.dropFirst(i + 1))); return }
         if CommandLine.arguments.contains("--plenatest") { Dev.fulltest(); return }
@@ -124,8 +125,11 @@ enum Dev {
     static func icon(_ dir: String) {
         let d = URL(fileURLWithPath: dir)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        // Negro, como el notch. Con NOX_ICON_FONDO=blanco sale en blanco.
+        let white = ProcessInfo.processInfo.environment["NOX_ICON_FONDO"] == "blanco"
         let art = ZStack {
-            RoundedRectangle(cornerRadius: 23, style: .continuous).fill(LinearGradient(colors: [hex(0x3A2F63), hex(0x15173A)], startPoint: .top, endPoint: .bottom)).padding(10)
+            RoundedRectangle(cornerRadius: 23, style: .continuous).fill(LinearGradient(colors: white ? [hex(0xFFFFFF), hex(0xE8E8EE)] : [hex(0x2E2E35), hex(0x08080A)], startPoint: .top, endPoint: .bottom))
+                .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous).strokeBorder(Color.white.opacity(white ? 0 : 0.09), lineWidth: 0.75)).padding(10)
             Canvas { g, s in NoxArt(t: 1, mood: .idle).draw(g, s) }.frame(width: 80, height: 74).offset(y: 3)
         }.frame(width: 128, height: 128)
         for s in [16, 32, 128, 256, 512] {
