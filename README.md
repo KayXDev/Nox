@@ -16,7 +16,7 @@
 
 <img src="Assets/overview.png" width="820" alt="Four views of Nox open below the notch: the home screen while Claude Code works on a project, a permission request with Deny and Allow buttons, a live diff of the file an agent is editing, and the summary of the day with meetings, reminders and unread mail">
 
-**[Watch the full tour](Assets/tour.mp4)**
+**[Download the full video tour](https://github.com/KayXDev/Nox/raw/main/Assets/tour.mp4)** (1:51, 9 MB)
 
 </div>
 
