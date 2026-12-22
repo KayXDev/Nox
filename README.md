@@ -62,6 +62,10 @@ It is a native Swift app with no dependencies, no account and no server of its o
 </tr>
 </table>
 
+<div align="center">
+<img src="Assets/outfits.png" width="820" alt="Fourteen versions of Nox in different colors, moods and outfits: wizard, party, winter, cowboy, queen, beach, sleepy, dancing, thinking, baby, gentleman, pirate and king">
+</div>
+
 ## Installation
 
 1. Download `Nox.dmg` from the [latest release](https://github.com/KayXDev/Nox/releases/latest).

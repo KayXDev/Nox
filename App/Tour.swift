@@ -292,3 +292,28 @@ extension Dev {
         }
     }
 }
+
+extension Dev {
+    /// La hoja de trajes del README (--outfits): Nox con distintos colores, accesorios y gestos, en grande y sin deformar.
+    static func outfits(_ path: String) {
+        let looks: [(String, String, Mood, Stage)] = [
+            ("coral", "none", .happy, .adult), ("noche", "mago,monoculo,varita,capa", .idle, .adult), ("limon", "fiesta,corazones,pajarita,globo", .happy, .adult), ("nieve", "gorro,bufanda,cascos,coloretes", .idle, .adult),
+            ("cacao", "vaquero,corbata,bigote", .idle, .adult), ("cereza", "corona,medalla,capa,flor", .love, .adult), ("turquesa", "sol,flor,piruleta", .happy, .adult),
+            ("lavanda", "gorro,gafas,bufanda", .sleep, .adult), ("mandarina", "boina,sol,cascos", .dance, .adult), ("lima", "aureola,gafas,pajarita", .think, .adult), ("rosa", "lazo,cascabel,globo", .idle, .baby),
+            ("miel", "chistera,monoculo,bigote,corbata", .idle, .young), ("carbon", "chistera,parche,pendiente", .alert, .adult), ("violeta", "corona,bigote,capa", .happy, .adult),
+        ]
+        func tile(_ l: (String, String, Mood, Stage)) -> some View {
+            let skin = Skin.find(l.0)
+            return ZStack {
+                RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.white.opacity(0.045))
+                RoundedRectangle(cornerRadius: 22, style: .continuous).fill(RadialGradient(colors: [skin.mid.opacity(0.30), skin.mid.opacity(0)], center: .center, startRadius: 4, endRadius: 86))
+                // Con margen alrededor, para que no se corten los sombreros ni lo que lleva en la mano.
+                Canvas { g, _ in var c = g; c.translateBy(x: 20, y: 24); NoxArt(t: 2.3, mood: l.2, skin: skin, outfit: l.1, stage: l.3, emblem: "star.fill").draw(c, CGSize(width: 120, height: 110)) }
+                    .frame(width: 160, height: 150)
+            }.frame(width: 160, height: 150)
+        }
+        let sheet = LazyVGrid(columns: Array(repeating: GridItem(.fixed(160), spacing: 12), count: 7), spacing: 12) { ForEach(0..<looks.count, id: \.self) { tile(looks[$0]) } }
+            .padding(26).background(RoundedRectangle(cornerRadius: 40, style: .continuous).fill(LinearGradient(colors: [hex(0x1B1B22), hex(0x0D0D11)], startPoint: .top, endPoint: .bottom)))
+        png(sheet, 2, URL(fileURLWithPath: path))
+    }
+}

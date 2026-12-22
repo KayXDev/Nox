@@ -10,6 +10,7 @@ enum Main {
     @MainActor static func main() {
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--icon"), i + 1 < args.count { Dev.icon(args[i + 1]); return }
+        if let i = args.firstIndex(of: "--outfits"), i + 1 < args.count { Dev.outfits(args[i + 1]); return }
         if args.contains("--selftest") { Dev.selftest(); return }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
