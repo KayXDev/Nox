@@ -201,6 +201,16 @@ final class NewTask: ObservableObject {
         if list.count < 2 { show() }
     }
     func choose(_ p: Project) { project = p; picked = true }
+    /// Lo que ofrece el desplegable: tus carpetas recientes, tus repos de GitHub (los que ya tienes en el Mac se abren tal cual; los demás se clonan al elegirlos) y elegir a mano.
+    func menu() -> [PopMenu.Item] {
+        var items = list.map { p in PopMenu.Item(title: L(p.name), on: p == project) { self.choose(p) } }
+        if !repos.isEmpty {
+            items += [.line, PopMenu.Item(title: "GitHub", children: repos.map { r in PopMenu.Item(title: r.full, icon: r.local != nil ? "folder" : "arrow.down.circle") { self.pick(r) } })]
+        } else if gh != nil, !NoxApp.shared.save.github {
+            items += [.line, PopMenu.Item(title: L("Ver mis repos de GitHub")) { GitHub.shared.connect(); self.loadRepos() }]
+        }
+        return items + [.line, PopMenu.Item(title: L("Elegir archivos o carpeta…")) { self.browse() }]
+    }
     /// Deja de dar por elegida a mano la carpeta: la siguiente que llegue con un archivo vuelve a mandar.
     func release() { picked = false }
     private static func inside(_ f: String, _ dir: String) -> Bool { f.hasPrefix(dir.hasSuffix("/") ? dir : dir + "/") }
@@ -295,23 +305,12 @@ struct ReplyField: View {
 
 struct TaskView: View {
     @ObservedObject var task = NewTask.shared
-    @ObservedObject var app = NoxApp.shared
     var body: some View {
         Card {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     Text("Tarea nueva en").font(.system(size: 14, weight: .semibold))
-                    Menu {
-                        ForEach(task.list) { p in Button(L(p.name)) { task.choose(p) } }
-                        // Tus repos de GitHub: los que ya tienes en el Mac se abren tal cual; los demás se clonan al elegirlos.
-                        if !task.repos.isEmpty {
-                            Divider()
-                            Menu("GitHub") { ForEach(task.repos) { r in Button { task.pick(r) } label: { Label(r.full, systemImage: r.local != nil ? "folder" : "arrow.down.circle") } } }
-                        } else if GitHub.path != nil, !app.save.github {
-                            Divider(); Button("Ver mis repos de GitHub") { GitHub.shared.connect(); task.loadRepos() }
-                        }
-                        Divider(); Button("Elegir archivos o carpeta…") { task.browse() }
-                    } label: { Text(L(task.project?.name ?? "elige una carpeta")).font(.system(size: 13, weight: .medium)) }.menuStyle(.borderlessButton).fixedSize().help(L(task.project?.path ?? ""))
+                    MenuButton(title: L(task.project?.name ?? "elige una carpeta"), hint: task.project?.path ?? "") { task.menu() }
                     Spacer()
                     IconButton(icon: "paperclip", label: "Elegir archivos o carpeta", size: 13) { task.browse() }
                     IconButton(icon: "xmark", label: "Volver a las sesiones", size: 11) { task.open = false }

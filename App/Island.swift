@@ -156,6 +156,8 @@ final class Island {
     var fakeMouse: NSPoint?   // solo en pruebas, para que no dependan de dónde esté tu cursor
     var strayClicks = 0       // clics tuyos durante una prueba: no cuentan
     private func tick() {
+        // Con un menú desplegado se queda todo como está: ni se cierra el panel, ni se redibuja nada, ni se toca la ventana.
+        if menuOpen { menuAt = Date(); return }
         let mouse = fakeMouse ?? NSEvent.mouseLocation, area = rect, inside = area.contains(mouse)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
 
@@ -182,8 +184,7 @@ final class Island {
         } else {
             hoverSince = nil; hoverBlocked = false
             if app.peek { app.peek = false }
-            // Para elegir en un menú el cursor sale de la isla: eso no es irse. Y al cerrarlo se le da un momento para volver.
-            if menuOpen { menuAt = Date() }
+            // Al cerrar un menú se le da un momento para volver a la isla.
             if app.open, !sticky, Date().timeIntervalSince(menuAt) > 1.5 {
                 if outsideSince == nil { outsideSince = Date() }
                 if Date().timeIntervalSince(outsideSince!) > 0.45 { app.close(); outsideSince = nil }

@@ -58,6 +58,60 @@ struct IconButton: View {
     }
 }
 
+/// Un menú nativo que se monta en el momento de abrirlo. Los de SwiftUI se rehacen cada vez que cambia algo en la interfaz,
+/// y en el notch siempre cambia algo (la hora, hacia dónde mira Nox): un menú rehecho a medio elegir parpadea y se cierra.
+@MainActor
+final class PopMenu: NSObject {
+    struct Item {
+        var title: String
+        var icon: String? = nil
+        var on = false
+        var children: [Item] = []
+        var run: (() -> Void)? = nil
+        static let line = Item(title: "-")
+    }
+    private var runs: [() -> Void] = []
+    func build(_ items: [Item]) -> NSMenu {
+        let m = NSMenu(); m.autoenablesItems = false
+        for i in items {
+            if i.title == "-" { m.addItem(.separator()); continue }
+            let it = NSMenuItem(title: i.title, action: nil, keyEquivalent: "")
+            if let icon = i.icon { it.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil) }
+            it.state = i.on ? .on : .off
+            if !i.children.isEmpty { it.submenu = build(i.children) }
+            else if let run = i.run { it.tag = runs.count; runs.append(run); it.target = self; it.action = #selector(pick(_:)) }
+            else { it.isEnabled = false }
+            m.addItem(it)
+        }
+        return m
+    }
+    @objc func pick(_ s: NSMenuItem) { if runs.indices.contains(s.tag) { runs[s.tag]() } }
+    /// Lo despliega donde está el cursor y espera a que elijas o lo cierres.
+    static func show(_ items: [Item]) {
+        let holder = PopMenu(), menu = holder.build(items)
+        current = menu
+        withExtendedLifetime(holder) { _ = menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil) }
+    }
+    /// El que está desplegado ahora, si lo hay.
+    static weak var current: NSMenu?
+}
+
+/// El botón que abre uno de esos menús: el nombre de lo elegido y una flechita.
+struct MenuButton: View {
+    let title: String
+    var size: CGFloat = 13
+    var hint = ""
+    let items: () -> [PopMenu.Item]
+    var body: some View {
+        Button { PopMenu.show(items()) } label: {
+            HStack(spacing: 4) {
+                Text(verbatim: title).font(.system(size: size, weight: .medium)).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: size * 0.62, weight: .bold)).foregroundStyle(soft)
+            }.contentShape(Rectangle())
+        }.buttonStyle(Press()).fixedSize().help(hint.isEmpty ? title : hint).accessibilityLabel(title).accessibilityAddTraits(.isButton)
+    }
+}
+
 struct Meter: View {
     let label: String, value: Double, color: Color
     var bolt = false        // enchufado: un rayo junto al nombre, que no se corta como «Cargando»
@@ -525,13 +579,14 @@ struct ChatView: View {
         Card {
             VStack(spacing: 10) {
                 HStack(spacing: 8) {
-                    Menu {
+                    MenuButton(title: chat.modelLabel, size: 11.5) {
                         if let p = chat.other {
-                            ForEach(chat.listed[p.id] ?? [], id: \.self) { m in Button(L(m)) { app.save.otherModel[p.id] = m } }
-                            if (chat.listed[p.id] ?? []).isEmpty { Button("Cargar los modelos de \(p.short)") { chat.loadModels() } }
-                        } else { ForEach(Chat.models, id: \.0) { m in Button(L(m.1)) { app.save.model = m.0 } } }
-                    } label: { Text(chat.modelLabel).font(.system(size: 11.5, weight: .medium)).lineLimit(1) }
-                        .menuStyle(.borderlessButton).fixedSize()
+                            let all = chat.listed[p.id] ?? [], mine = app.save.otherModel[p.id] ?? ""
+                            return all.isEmpty ? [PopMenu.Item(title: L("Cargar los modelos de \(p.short)")) { chat.loadModels() }]
+                                               : all.map { m in PopMenu.Item(title: m, on: m == mine) { app.save.otherModel[p.id] = m } }
+                        }
+                        return Chat.models.map { m in PopMenu.Item(title: L(m.1), on: m.0 == app.save.model) { app.save.model = m.0 } }
+                    }
                     if chat.provider == "cli", let u = chat.usage {
                         Text("Plan: \(Int(u.five * 100)) % en 5 h · \(Int(u.week * 100)) % semanal").font(.system(size: 11)).foregroundStyle(soft)
                     }

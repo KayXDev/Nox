@@ -1351,6 +1351,24 @@ enum Dev {
             Island.shared.menuOverride = false; try? await Task.sleep(for: .milliseconds(800)); let grace = app.open
             try? await Task.sleep(for: .milliseconds(1700))
             check("al cerrar el menú da un momento para volver, y luego se cierra como siempre", grace && !app.open)
+            // Y con un menú de verdad: se despliega, cambia lo de detrás (lo que antes lo rehacía y lo cerraba) y sigue ahí.
+            do {
+                Island.shared.menuOverride = nil      // aquí manda el modo real del bucle de eventos
+                let task = NewTask.shared
+                app.show(.agents); app.listening = false; task.repos = [Repo(full: "ana/web"), Repo(full: "ana/api", local: "/tmp/api")]; task.open = true
+                try? await Task.sleep(for: .milliseconds(300))
+                var held = false, ticks = 0
+                let timer = Timer(timeInterval: 0.25, repeats: true) { t in MainActor.assumeIsolated {
+                    ticks += 1; app.look = CGSize(width: Double(ticks % 3) * 0.3, height: 0.2); app.now = Date()
+                    if ticks == 6 { held = app.open && PopMenu.current != nil && RunLoop.main.currentMode == .eventTracking; PopMenu.current?.cancelTracking(); t.invalidate() }
+                } }
+                RunLoop.main.add(timer, forMode: .common)
+                let items = task.menu(); PopMenu.show(items)      // vuelve cuando el temporizador lo cierra
+                let github = items.first { $0.title == "GitHub" }
+                check("un menú de verdad aguanta desplegado segundo y medio con el cursor fuera, y el panel con él", held && app.open && ticks == 6)
+                check("el desplegable ofrece tus carpetas, tus repos de GitHub y elegir a mano", github?.children.map(\.title) == ["ana/web", "ana/api"] && github?.children.map(\.icon) == ["arrow.down.circle", "folder"] && items.last?.title == L("Elegir archivos o carpeta…"))
+                Island.shared.menuOverride = false; task.open = false; task.repos = []; app.close()
+            }
             // Responder y tarea nueva, con el teclado de verdad.
             func keysIn(_ t: String) async {
                 for c in t { if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: String(c), charactersIgnoringModifiers: String(c), isARepeat: false, keyCode: c == "\r" ? 36 : 0) { panel.sendEvent(e) } }
