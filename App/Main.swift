@@ -682,6 +682,9 @@ enum Dev {
                 check("agentes: ir a una sesión que ya terminó la quita de la lista; las que siguen o te esperan se quedan", went == ["fin", "vivo", "espera", "roto"] && ag.shown.map(\.id) == ["vivo", "espera"])
                 ag.sessions = had
             }
+            // Las letras de los dibujos animados van como trazos: como texto, cada tamaño nuevo se quedaba guardado para siempre.
+            let zed = Glyph.path("z", rounded: true), note = Glyph.path("♪")
+            check("dibujo: las z y las notas son trazos de altura uno, centrados, y se calculan una sola vez", !zed.isEmpty && !note.isEmpty && zed.boundingRect.height < 1 && abs(zed.boundingRect.midX) < 0.01 && abs(zed.boundingRect.midY) < 0.01 && Glyph.path("z", rounded: true) == zed)
             // Más momentos: un recordatorio que vence, una pantalla, una descarga y el final de la jornada.
             let keepMore = (app.save.remind, app.save.screens, app.save.dayEnd, app.save.dayEndHour, app.save.dayEndDay, app.save.days, app.save.reminders, mac.idle)
             ch.remind("Llamar al dentista para cambiar la cita", at: noon); let long = (ch.art.label, ch.art.sub, ch.art.note)

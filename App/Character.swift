@@ -37,6 +37,55 @@ func hex(_ v: UInt32) -> Color {
     Color(red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255)
 }
 
+/// Letras y símbolos para los dibujos animados. Pintados como texto, cada tamaño nuevo deja una copia en la caché de letras de macOS,
+/// y en una animación eso no para de crecer; así que las letras se convierten una vez en trazos, y los símbolos en una imagen.
+enum Glyph {
+    private static let lock = NSLock()
+    private nonisolated(unsafe) static var paths: [String: Path] = [:]
+    private nonisolated(unsafe) static var symbols: [String: Image] = [:]
+    /// El texto como trazo, centrado en el origen y con una altura de letra de 1: se coloca y se escala al dibujarlo.
+    static func path(_ text: String, weight: NSFont.Weight = .bold, rounded: Bool = false) -> Path {
+        let key = "\(text)|\(weight.rawValue)|\(rounded)"
+        lock.lock(); defer { lock.unlock() }
+        if let p = paths[key] { return p }
+        let plain = NSFont.systemFont(ofSize: 100, weight: weight)
+        let font = rounded ? plain.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 100) } ?? plain : plain
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+        let out = CGMutablePath()
+        for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
+            // Si la letra no está en la fuente del sistema («♪»), el tramo trae la que la sustituye.
+            let used = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName as String].map { $0 as! CTFont } ?? font as CTFont
+            let n = CTRunGetGlyphCount(run)
+            var glyphs = [CGGlyph](repeating: 0, count: n), at = [CGPoint](repeating: .zero, count: n)
+            CTRunGetGlyphs(run, CFRange(location: 0, length: 0), &glyphs); CTRunGetPositions(run, CFRange(location: 0, length: 0), &at)
+            for i in 0..<n { if let g = CTFontCreatePathForGlyph(used, glyphs[i], nil) { out.addPath(g, transform: CGAffineTransform(translationX: at[i].x, y: at[i].y)) } }
+        }
+        let box = out.boundingBoxOfPath
+        var turn = CGAffineTransform(scaleX: 0.01, y: -0.01).translatedBy(x: -box.midX, y: -box.midY)
+        let p = Path(out.copy(using: &turn) ?? out)
+        paths[key] = p
+        return p
+    }
+    /// Dibuja ese trazo en un punto, con el tamaño de letra que toque en ese instante.
+    static func draw(_ g: GraphicsContext, _ text: String, size: CGFloat, weight: NSFont.Weight = .bold, rounded: Bool = false, color: Color, at point: CGPoint) {
+        var c = g
+        c.translateBy(x: point.x, y: point.y); c.scaleBy(x: size, y: size)
+        c.fill(path(text, weight: weight, rounded: rounded), with: .color(color))
+    }
+    /// Un símbolo del sistema, dibujado una vez y guardado como imagen que se tiñe del color que haga falta.
+    static func symbol(_ name: String) -> Image {
+        lock.lock(); defer { lock.unlock() }
+        if let i = symbols[name] { return i }
+        var made = Image(systemName: name)
+        if let ns = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 64, weight: .regular)) {
+            var r = CGRect(origin: .zero, size: ns.size)
+            if let cg = ns.cgImage(forProposedRect: &r, context: nil, hints: nil) { made = Image(decorative: cg, scale: 1).renderingMode(.template) }
+        }
+        symbols[name] = made
+        return made
+    }
+}
+
 /// Convierte un trazado SVG con órdenes absolutas M, L, C, Q y Z.
 func svg(_ d: String) -> Path {
     var path = Path(), nums: [CGFloat] = [], cmd: Character = " ", token = ""
@@ -132,7 +181,7 @@ struct NoxArt {
             center: CGPoint(x: 48, y: 40), startRadius: 0, endRadius: 80))
 
         if let emblem, stage == .adult {
-            var mark = g.resolve(Image(systemName: emblem))
+            var mark = g.resolve(Glyph.symbol(emblem))
             mark.shading = .color(skin.dark.opacity(0.75))
             g.draw(mark, in: CGRect(x: 54, y: 37, width: 12, height: 12))
         }
@@ -320,8 +369,7 @@ struct NoxArt {
             for i in 0..<2 {
                 let k = fmod(t * 0.35 + Double(i) * 0.5, 1)
                 var c = g; c.opacity *= sin(k * .pi)
-                c.draw(Text("z").font(.system(size: 13 + CGFloat(k) * 6, weight: .bold, design: .rounded)).foregroundColor(hex(0xB9BAC6)),
-                       at: CGPoint(x: 101 + CGFloat(k) * 12, y: 34 - CGFloat(k) * 26))
+                Glyph.draw(c, "z", size: 13 + CGFloat(k) * 6, rounded: true, color: hex(0xB9BAC6), at: CGPoint(x: 101 + CGFloat(k) * 12, y: 34 - CGFloat(k) * 26))
             }
         case .love:
             for i in 0..<3 {
@@ -341,8 +389,7 @@ struct NoxArt {
             for i in 0..<2 {
                 let k = fmod(t * 0.7 + Double(i) * 0.5, 1)
                 var c = g; c.opacity *= sin(k * .pi)
-                c.draw(Text(i == 0 ? "♪" : "♫").font(.system(size: 18, weight: .bold)).foregroundColor(hex(0xFFD27A)),
-                       at: CGPoint(x: i == 0 ? 8 : 112, y: 42 - CGFloat(k) * 30))
+                Glyph.draw(c, i == 0 ? "♪" : "♫", size: 18, color: hex(0xFFD27A), at: CGPoint(x: i == 0 ? 8 : 112, y: 42 - CGFloat(k) * 30))
             }
         case .think where badge:
             g.fill(Path(roundedRect: CGRect(x: 2, y: 14, width: 38, height: 22), cornerRadius: 11), with: .color(hex(0x131419)))

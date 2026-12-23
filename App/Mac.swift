@@ -96,7 +96,9 @@ final class MacInfo: ObservableObject {
         let new = now.filter { !displays.contains($0.0) && CGDisplayIsBuiltin($0.0) == 0 }
         displays = Set(now.map(\.0))
         guard let s = new.first?.1, Date().timeIntervalSince(wokeAt) > 20 else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { MainActor.assumeIsolated { MacInfo.shared.plugged(screen: s.localizedName, detail: Self.detail(s)) } }
+        let name = s.localizedName, detail = Self.detail(s)
+        // Un momento después, por si el aviso de que el Mac despierta llega más tarde que el de las pantallas.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { MainActor.assumeIsolated { let m = MacInfo.shared; if Date().timeIntervalSince(m.wokeAt) > 20 { m.plugged(screen: name, detail: detail) } } }
     }
     func plugged(screen name: String, detail: String, force: Bool = false) {
         let app = NoxApp.shared
@@ -116,7 +118,7 @@ final class MacInfo: ObservableObject {
         return IORegistryEntryCreateCFProperty(root, "AppleClamshellState" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Bool
     }
     static var screenLocked: Bool { ((CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? NSNumber)?.boolValue ?? false }
-    private func left() { if leftAt == nil { leftAt = Date() } }
+    private func left() { if leftAt == nil { leftAt = Date() }; wokeAt = Date() }
     private func back() {
         owed = true; wokeAt = Date()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { MainActor.assumeIsolated { MacInfo.shared.hello() } }
@@ -165,6 +167,8 @@ final class MacInfo: ObservableObject {
         let ws = NSWorkspace.shared.notificationCenter
         ws.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { MacInfo.shared.left() } }
         ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { MacInfo.shared.back() } }
+        // Al encenderse las pantallas tras un reposo vuelven todas a la vez: eso no es conectar una.
+        ws.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { MacInfo.shared.wokeAt = Date() } }
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main) { _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { MainActor.assumeIsolated { MacInfo.shared.hello() } }
         }
@@ -377,13 +381,17 @@ final class Files: ObservableObject {
     private var root: URL { ProcessInfo.processInfo.environment["NOX_DOWNLOADS"].map { URL(fileURLWithPath: $0) } ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0] }
 
     // Las descargas que terminan. `settled`: lo que ya estaba o ya se ha avisado; `growing`: lo nuevo, con el tamaño de la pasada anterior.
-    private var settled: Set<String>?, growing: [String: Int] = [:], hush = Date.distantPast
+    private var settled: Set<String>?, growing: [String: Int] = [:], hush = Date.distantPast, stamp: Date?
     static let partial: Set<String> = ["crdownload", "download", "part", "partial", "tmp", "opdownload", "aria2"]
     /// Nox acaba de mover archivos: durante un rato, lo que cambie en Descargas es cosa suya.
     func quiet() { hush = Date().addingTimeInterval(12) }
     /// Cada cinco segundos, si lo has activado. Un archivo nuevo cuenta como terminado cuando ya no es un parcial y su tamaño no ha cambiado entre dos pasadas.
     @discardableResult
     func watch(now: Date = Date()) -> URL? {
+        // Si la carpeta no ha cambiado y no hay nada a medio bajar, no hace falta leerla entera.
+        let changed = (try? FileManager.default.attributesOfItem(atPath: root.path))?[.modificationDate] as? Date
+        if settled != nil, growing.isEmpty, changed != nil, changed == stamp, now > hush { return nil }
+        stamp = changed
         guard let list = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey], options: .skipsHiddenFiles) else { return nil }
         var sizes: [String: Int] = [:]
         for u in list where !Self.partial.contains(u.pathExtension.lowercased()) {

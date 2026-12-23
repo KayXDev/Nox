@@ -130,7 +130,7 @@ extension Dev {
         Task { @MainActor in
             // `hold` espera lo que se le dice; `wait`, en el lanzamiento, algo menos: mismo recorrido a mejor ritmo.
             @MainActor func hold(_ s: Double) async { try? await Task.sleep(for: .milliseconds(Int(s * 1000))) }
-            let pace = launch ? 0.62 : 1.0
+            let pace = launch ? 0.56 : 1.0
             @MainActor func wait(_ s: Double) async { await hold(s * pace) }
             Island.shared.warm(); await hold(0.9)
             guard let reel = Reel(window: UInt32(w.windowNumber), to: URL(fileURLWithPath: path), fps: launch ? 60 : 30) else { print("sin captura"); exit(2) }
@@ -194,6 +194,13 @@ extension Dev {
             await type("Add a search box to the home page and test it") { NewTask.shared.draft = $0 }; await wait(1.5)
             NewTask.shared.open = false; NewTask.shared.draft = ""; NewTask.shared.files = []
 
+            if launch {
+                scene("hecho", "A cheer when an agent finishes", "Confetti, the project and its last words")
+                app.open = false; await hold(0.9)
+                Charge.shared.cheer(project: "my-shop", agent: "Claude Code", line: "I changed the VAT rate and all 14 tests pass.", plus: 16, minus: 5); await hold(Charge.length("hecho") + 0.2)
+                app.tab = .agents; app.open = true; await hold(0.5)
+            }
+
             scene("buscar", "Search your past sessions", "By words, or just ask")
             func past(_ id: String, _ t: String, _ dir: String, _ days: Double, _ says: [String]) -> Past {
                 var x = Past(id: id); x.title = t; x.titleKey = History.key(t); x.cwd = dir; x.app = "claude-desktop"; x.date = Date().addingTimeInterval(-days * 86400)
@@ -218,6 +225,15 @@ extension Dev {
                 await type("Move the report to 4pm tomorrow and drop the Tebex reminder") { Chat.shared.draft = $0 }; await wait(0.5)
                 Chat.shared.draft = ""; Chat.shared.messages.append(Message(mine: true, text: "Move the report to 4pm tomorrow and drop the Tebex reminder")); await wait(0.9)
                 Chat.shared.messages.append(Message(mine: false, text: "Done.\n✓ Reminder moved: Send the report, tomorrow 16:00.\n✓ Reminder removed: Renew Tebex.")); await hold(2.4)
+                // Y busca en internet cuando hace falta, con sus fuentes debajo.
+                scene("web", "It searches the web", "With Claude, when a question needs something current")
+                Chat.shared.messages = []; await hold(0.4)
+                await type("What's the latest stable version of Swift?") { Chat.shared.draft = $0 }; await wait(0.5)
+                Chat.shared.draft = ""; Chat.shared.messages = [Message(mine: true, text: "What's the latest stable version of Swift?")]; await hold(0.5)
+                Chat.shared.messages.append(Message(mine: false, text: "", searching: true)); await hold(1.5)
+                Chat.shared.messages[1] = Message(mine: false, text: "Swift 6.4.4 is the latest stable release. It was announced on the Swift forums this month.",
+                                                  sources: [Source(["title": "Announcing Swift 6.4.4", "url": "https://forums.swift.org/"]), Source(["title": "Install Swift", "url": "https://www.swift.org/install/"])].compactMap { $0 })
+                await hold(2.8)
             }
 
             scene("calendario", "Your whole month", "Events, reminders and a heads-up before each meeting")
@@ -239,6 +255,17 @@ extension Dev {
                 work: [Work(id: "a", title: "Shop shipping costs", folder: "my-shop", asks: 4, last: "It's $9.90 to the islands, because the rate is different.", date: Date()), Work(id: "b", title: "Order confirmation email", folder: "my-shop", asks: 2, last: "Done. The email now shows shipping.", date: Date())], review: 1, broken: 0)
             app.tab = .home; await wait(0.5); Morning.shared.open = true; await wait(3.8)
             Morning.shared.open = false
+            if launch {
+                scene("semana", "Your week", "What you and your agents got done, day by day")
+                let f = NoxApp.dayFormat, now: [[String: Int]] = [["tareas": 3, "concentracion": 50, "preguntas": 4, "dictados": 6, "permisos": 5], ["tareas": 5, "concentracion": 75, "preguntas": 2, "dictados": 3, "permisos": 9, "archivos": 14],
+                    ["tareas": 2, "preguntas": 5, "dictados": 8, "permisos": 3], ["tareas": 4, "concentracion": 25, "preguntas": 1, "dictados": 2, "permisos": 6], ["concentracion": 50, "preguntas": 3, "dictados": 4], ["tareas": 1, "preguntas": 2, "permisos": 1], ["tareas": 2, "concentracion": 25, "dictados": 5, "permisos": 4]]
+                for back in 0..<7 {
+                    app.save.days[f.string(from: cal.date(byAdding: .day, value: -back, to: Date())!)] = now[back]
+                    app.save.days[f.string(from: cal.date(byAdding: .day, value: -back - 7, to: Date())!)] = ["tareas": back % 3 + 1, "concentracion": back % 2 * 25, "preguntas": 3, "dictados": back % 4, "permisos": 3]
+                }
+                Week.shared.load(); Week.shared.open = true; await hold(3.6)
+                Week.shared.open = false
+            }
 
             scene("musica", "Whatever is playing", "From any app, the browser included")
             song(true); app.tab = .music; await wait(3.4)
@@ -282,11 +309,33 @@ extension Dev {
             app.save.shelf = ["Venue quote.pdf", "Logo.png", "Meeting notes.txt"].map { n in let f = folder.appendingPathComponent(n); try? Data("muestra".utf8).write(to: f); return f.path }
             app.tab = .files; await wait(2.2)
             app.dragging = true; await wait(2.6); app.dragging = false; await wait(0.5)
+            if launch {
+                scene("copiado", "What you copied, and your screenshots", "One click puts them back. The clipboard stays in memory only")
+                let pic = NSImage(size: NSSize(width: 48, height: 48), flipped: true) { r in NSGradient(starting: .systemTeal, ending: .systemIndigo)?.draw(in: r, angle: 45); return true }
+                func ago(_ m: Double) -> Date { Date().addingTimeInterval(-m * 60) }
+                app.save.clips = true
+                Clips.shared.fill([Clip(kind: .text("npm run build && npm test"), at: ago(0.2), from: "Terminal"), Clip(kind: .text("https://github.com/KayXDev/Nox"), at: ago(6), from: "Safari"),
+                                   Clip(kind: .image(Data(), .png), at: ago(14), from: "Figma", thumb: pic), Clip(kind: .files([URL(fileURLWithPath: "/tmp/Budget 2027.pdf")]), at: ago(52), from: "Finder"),
+                                   Clip(kind: .text("12 Main Street, Apt 3B"), at: ago(130), from: "Notes")])
+                Clips.shared.side = 1; await hold(2.8)
+                Clips.shared.stage(6); Clips.shared.side = 2; await hold(2.2)
+                Clips.shared.side = 0
+            }
 
             if launch {
                 scene("rayo", "Plug in your Mac", "Lightning strikes")
                 app.open = false; await hold(0.9)
-                Charge.shared.play(style: "rayo", level: 0.74, minutes: 72, watts: 67); await hold(Charge.length("rayo") + 0.3)
+                Charge.shared.play(style: "rayo", level: 0.74, minutes: 72, watts: 67); await hold(Charge.length("rayo") - 0.2)
+                // Más momentos, uno detrás de otro.
+                let five = cal.date(bySettingHour: 17, minute: 0, second: 0, of: Date())!
+                scene("auriculares", "Headphones connect", "Nox puts them on and dances")
+                Charge.shared.buds("AirPods Pro"); await hold(Charge.length("audio") - 0.3)
+                scene("campana", "A reminder comes due", "The bell rings with what you wrote down")
+                Charge.shared.remind("Call the dentist to move the appointment", at: five); await hold(Charge.length("aviso") - 0.4)
+                scene("pantalla", "A display connects", "Its name, its resolution and a tiny Nox inside")
+                Charge.shared.screen("Studio Display", detail: "5120 × 2880 · 60 Hz"); await hold(Charge.length("pantalla") - 0.4)
+                scene("descarga", "A download finishes", "Tap it to show the file in Finder")
+                Charge.shared.download(URL(fileURLWithPath: "/tmp/Quarterly report.pdf"), size: 48_200_000); await hold(Charge.length("descarga") + 0.2)
                 app.open = true
             }
 
@@ -309,7 +358,12 @@ extension Dev {
             app.toast = Toast(title: "Design review", text: L("Empieza en 5 min"), mood: .alert, button: L("Entrar"), seconds: 60); await wait(2.8)
             app.toast = nil; await wait(0.8)
 
-            if launch { app.save.skin = "coral"; app.save.outfit = "none"; scene("fin", "Nox", "Free and open source · github.com/KayXDev/Nox"); cap.big = true; app.feel(.love, 4); await hold(3.6) }
+            if launch {
+                app.save.skin = "coral"; app.save.outfit = "none"
+                scene("tarde", "And at the end of the day", "The sun sets and Nox tells you what you got done")
+                await hold(0.5); Charge.shared.evening("\(L("Tareas")): 5 · \(L("Foco")): 1 h 20 min", at: cal.date(bySettingHour: 19, minute: 0, second: 0, of: Date())!); await hold(Charge.length("tarde") + 0.2)
+                scene("fin", "Nox", "Free and open source · github.com/KayXDev/Nox"); cap.big = true; app.feel(.love, 4); await hold(3.6)
+            }
             else {
                 scene("fin", "Nox", "github.com/KayXDev/Nox")
                 app.peek = true; app.feel(.love, 3); await wait(2.6)

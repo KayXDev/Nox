@@ -290,8 +290,10 @@ final class Week: ObservableObject {
         guard !s.isEmpty else { return }
         app.say(Toast(title: "Tu semana con \(app.save.name)", text: Self.short(s), mood: .happy, button: "Ver", action: { Week.shared.show(end) }, seconds: 30))
     }
+    /// Calcula la semana que acaba ese día, sin abrir nada.
+    func load(_ end: Date = Date()) { self.end = end; stats = Self.stats(app.save.days, end: end) }
     func show(_ end: Date = Date()) {
-        self.end = end; stats = Self.stats(app.save.days, end: end)
+        load(end)
         Morning.shared.open = false; app.show(.home); open = true
     }
 }
