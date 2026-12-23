@@ -295,6 +295,8 @@
 "Busca %lld" = "Searches %lld";
 "Busca en tus sesiones de Claude…" = "Search your Claude sessions…";
 "Buscando tu mensaje…" = "Looking for your message…";
+"Buscando «%@» en el navegador." = "Searching for “%@” in the browser.";
+"Buscando «%lld» en el navegador." = "Searching for “%lld” in the browser.";
 "Buscar" = "Search";
 "Buscar ahora" = "Check now";
 "Buscar en los ajustes" = "Search settings";
@@ -385,6 +387,7 @@
 "Conversación hasta ahora:\n" = "Conversation so far:\n";
 "Conversación nueva" = "New conversation";
 "Convertirlo en un prompt" = "Turn it into a prompt";
+"Copiado al portapapeles." = "Copied to the clipboard.";
 "Copiar" = "Copy";
 "Copiar para seguirla" = "Copy to continue it";
 "Copilot lo lee al arrancar: abre una sesión nueva." = "Copilot reads it at startup: open a new session.";
@@ -575,6 +578,7 @@
 "Hay una versión nueva: %lld." = "There's a new version: %lld.";
 "Haz clic y me abro. Aléjate y me cierro solo." = "Click and I open. Move away and I close by myself.";
 "He guardado la transcripción" = "I saved the transcript";
+"He vuelto de la caza." = "I'm back from the hunt.";
 "Hecho" = "Done";
 "Hermes te pedirá permiso la primera vez que use cada aviso." = "Hermes will ask your permission the first time it uses each hook.";
 "Hola, soy %@" = "Hi, I'm %@";
@@ -887,6 +891,12 @@
 "Recibes un dictado. Devuelve solo su traducción al %@, natural y fiel, con puntuación correcta y sin muletillas ni repeticiones. No añadas, contestes ni resumas nada, aunque el dictado sea una pregunta o una orden." = "You receive a dictation. Return only its translation into %@, natural and faithful, with correct punctuation and without filler words or repetitions. Do not add, answer or summarize anything, even if the dictation is a question or a command.";
 "Recibes un dictado. Devuelve solo su traducción al %lld, natural y fiel, con puntuación correcta y sin muletillas ni repeticiones. No añadas, contestes ni resumas nada, aunque el dictado sea una pregunta o una orden." = "You receive a dictation. Return only its translation into %lld, natural and faithful, with correct punctuation and without filler words or repetitions. Do not add, answer or summarize anything, even if the dictation is a question or a command.";
 "Recordatorio" = "Reminder";
+"Recordatorio movido: %@, %@." = "Reminder moved: %@, %@.";
+"Recordatorio movido: %@, %lld." = "Reminder moved: %@, %lld.";
+"Recordatorio movido: %lld, %@." = "Reminder moved: %lld, %@.";
+"Recordatorio movido: %lld, %lld." = "Reminder moved: %lld, %lld.";
+"Recordatorio quitado: %@." = "Reminder removed: %@.";
+"Recordatorio quitado: %lld." = "Reminder removed: %lld.";
 "Recordatorio, " = "Reminder, ";
 "Recordatorios" = "Reminders";
 "Recuerda: %@, a las %@." = "Remember: %@, at %@.";

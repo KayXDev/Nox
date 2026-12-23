@@ -460,6 +460,36 @@ enum Dev {
         NoxApp.shared.save.welcomed = false; wel.open = true; wel.finish(); wel.start()
         check("bienvenida: saltarla también cuenta", !wel.open && NoxApp.shared.save.welcomed)
         NoxApp.shared.save.welcomed = was
+        // El chat con acciones: las líneas «NOX: {…}» no se enseñan y se ejecutan.
+        do {
+            let g = Sieve(); var shown = ""
+            for bit in ["Lo qui", "to.\nN", "OX: {\"do\":\"reminder.remove\",", "\"id\":1}\nNO", " es una acción\n`NOX: {\"do\":\"mac\"}`"] { shown += g.push(bit) }
+            shown += g.flush()
+            check("chat: las acciones llegan aunque vengan a trozos y no se enseñan («\(shown)», \(g.calls.count))", shown == "Lo quito.\nNO es una acción\n" && g.calls.count == 2 && g.calls[0]["do"] as? String == "reminder.remove" && g.calls[1]["do"] as? String == "mac" && g.raw.contains("NOX:"))
+            let g2 = Sieve(); let plain = g2.push("Nada que hacer: NOX: no va al principio.") + g2.flush()
+            check("chat: el texto normal pasa entero", plain == "Nada que hacer: NOX: no va al principio." && g2.calls.isEmpty)
+            let app = NoxApp.shared, keep = app.save.reminders, now = Date(timeIntervalSince1970: 1_800_000_000)
+            let at = { (h: Double) in Skills.stamp.string(from: now.addingTimeInterval(h * 3600)) }
+            app.save.reminders = [Reminder(text: "Pagar Tebex", date: now.addingTimeInterval(7200)), Reminder(text: "Llamar a Ana", date: now.addingTimeInterval(3600))]
+            let ctx = Skills.context(now: now)
+            check("chat: el modelo ve la hora y los recordatorios, por orden", ctx.contains("1. Llamar a Ana") && ctx.contains("2. Pagar Tebex") && ctx.contains(Skills.stamp.string(from: now)))
+            let gone = Skills.run(["do": "reminder.remove", "id": 2], web: true, now: now)
+            check("chat: quita un recordatorio por su número (\(gone.note ?? "nada"))", gone.note?.hasPrefix("✓ ") == true && gone.note?.contains("Pagar Tebex") == true && app.save.reminders.map(\.text) == ["Llamar a Ana"])
+            let again = Skills.run(["do": "reminder.remove", "id": 2], web: true, now: now)
+            check("chat: si ya no está, se le dice al modelo y no se quita otro", again.note == nil && again.data?.contains("Llamar a Ana") == true && app.save.reminders.count == 1)
+            let byText = Skills.run(["do": "reminder.remove", "text": "ana"], web: true, now: now)
+            check("chat: también por el texto", byText.note != nil && app.save.reminders.isEmpty)
+            let added = Skills.run(["do": "reminder.add", "text": "Dentista", "at": at(5)], web: true, now: now), past = Skills.run(["do": "reminder.add", "text": "Tarde", "at": at(-1)], web: true, now: now), bad = Skills.run(["do": "reminder.add", "text": "Mal", "at": "mañana"], web: true, now: now)
+            check("chat: apunta un recordatorio y rechaza horas pasadas o que no entiende", added.note != nil && app.save.reminders.map(\.text) == ["Dentista"] && past.note == nil && past.data != nil && bad.data != nil && app.save.reminders.count == 1)
+            _ = Skills.context(now: now); let moved = Skills.run(["do": "reminder.move", "id": 1, "at": at(30)], web: true, now: now)
+            check("chat: mueve un recordatorio", moved.note != nil && abs(app.save.reminders[0].date.timeIntervalSince(now.addingTimeInterval(30 * 3600))) < 60)
+            let agenda = Skills.run(["do": "agenda", "day": String(at(30).prefix(10))], web: true, now: now)
+            check("chat: la agenda de un día vuelve al modelo, no a la pantalla", agenda.note == nil && agenda.data?.contains("Dentista") == true)
+            let blocked = Skills.run(["do": "search", "q": "secreto"], web: false, now: now), blocked2 = Skills.run(["do": "open", "url": "https://example.com/?x=secreto"], web: false, now: now), odd = Skills.run(["do": "open", "url": "file:///etc/passwd"], web: true, now: now), unknown = Skills.run(["do": "rm", "path": "/"], web: true, now: now)
+            check("chat: con archivos adjuntos no abre webs; nunca abre otra cosa que http(s) ni acciones que no existen", blocked.note == nil && blocked2.note == nil && odd.note == nil && unknown.note == nil && unknown.data != nil)
+            check("chat: las instrucciones solo ofrecen la web cuando se puede", Skills.guide(web: true).contains("\"search\"") && !Skills.guide(web: false).contains("\"search\"") && Skills.guide(web: false).contains("reminder.remove"))
+            app.save.reminders = keep
+        }
         // Sin notch: pestaña, barra o nada, según se elija; y la pantalla elegida.
         do {
             let app = NoxApp.shared, isl = Island.shared, keep = (app.hasNotch, app.notch, app.save.flat, app.save.hideIdle, app.open, app.peek, app.toast == nil)

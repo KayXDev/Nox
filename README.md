@@ -33,7 +33,7 @@ It is a native Swift app with no dependencies, no account and no server of its o
 | **Live code** | While an agent edits, see the lines it adds and removes, whether it uses its own tools or a shell command. Pin the panel to keep it open. |
 | **Reply and start tasks** | Reply to a Claude Code session or prepare a new task in one of your projects, or on files you drop on the notch. Nothing is sent until you press Return. |
 | **Session search** | Search everything you have discussed with Claude Code, by words or with a question, and continue that session in Claude or VS Code. |
-| **Chat** | Talk to Claude with your own plan through Claude Code or with an API key, or pick OpenAI, Gemini, DeepSeek or a local model in Ollama or LM Studio. Keys stay in the Keychain. It reads text, PDF, Word documents and images. |
+| **Chat** | Talk to Claude with your own plan through Claude Code or with an API key, or pick OpenAI, Gemini, DeepSeek or a local model in Ollama or LM Studio. Keys stay in the Keychain. It reads text, PDF, Word documents and images, and it can act for you: reminders, your day, music, volume, opening apps and pages, focus sessions. |
 | **A window as context** | Drag Nox from the home screen onto any window to attach a picture of it to the chat. |
 | **Morning summary** | Your meetings, reminders, unread mail and what your agents did, the first time you use your Mac each morning. |
 | **Dictation and call notes** | Dictate into any app, offline, in any language your Mac can transcribe, with your own dictionary of names and saved phrases. Paste it as is, polished, translated or turned into a prompt, and see your words, time saved and streak. Nox can also transcribe a call and summarize it. |
@@ -135,6 +135,21 @@ Nox handles these itself, in the chat or by voice, without sending anything to a
 | `sort my downloads` · `ordena mis descargas` | Proposes a plan for your Downloads folder and waits for your approval |
 | `search my sessions for shipping` · `busca en mis sesiones envío` | Searches your Claude Code sessions |
 
+### Asking in your own words
+
+Anything else goes to the chat model, which can ask Nox to do things for you. You don't need a fixed phrase: “drop the Tebex reminder”, “move the dentist to Friday at ten and remind me to pay the domain tomorrow”, “do I have time for the gym tomorrow morning?”.
+
+| It can | It cannot |
+|---|---|
+| Add, move and remove Nox reminders | Send messages or mail |
+| Read your day: calendar events and reminders | Delete or move files |
+| Check your Mac and what your agents are doing | See your screen |
+| Play, pause and skip music; set the volume; dark or light mode | Change your calendar |
+| Open an app, a web page or a web search | |
+| Start a focus session, copy a text to the clipboard, open a Nox tab | |
+
+Each thing it does shows up in the chat as a line starting with ✓. While files are attached to the conversation it will not open pages or searches, so nothing a file says can leave your Mac that way.
+
 ### Permissions
 
 All of them are optional: without one, only the feature next to it stops working.
@@ -154,6 +169,7 @@ All of them are optional: without one, only the feature next to it stops working
 - Session search and the morning summary read your Claude Code conversations in memory. Nox keeps no copy of them.
 - To show what a shell command changed, the hook keeps a temporary copy of the project's text files (up to 4,000 files under 300 KB, no hidden files or keys) and deletes it when the session ends.
 - The model you choose for the chat (Claude by default) receives what you write, the files and window pictures you attach, the emails you ask it to summarize or answer, the text of a call when you ask for its summary, and your dictation if you turn on polishing, translation or prompt mode. Saved words and phrases are masked first. With Ollama or LM Studio none of this leaves your Mac.
+- So that it can act for you, each chat message also carries the current time, your Nox reminders and what is playing. Your calendar for a day, your Mac's status or what your agents are doing are only sent when your question needs them.
 - Mail rules only mark messages as read or flag them. Nox never sends, moves or deletes mail.
 - With Telegram connected, your bot receives the project name, the agent and what happened (finished, failed, waiting), never code or what the agent wrote. The token is kept in the Keychain.
 - To look for new versions, Nox asks GitHub for the latest release of this repository. It only installs a `Nox.dmg` from these releases that is signed like the copy you already have.
@@ -232,7 +248,7 @@ NOX_HOME=$D NOX_CLAUDE_SETTINGS=$D/s.json $N --tour "$D/tour.mp4"              #
 | `App/Island.swift`, `Views.swift`, `Welcome.swift`, `Motion.swift` | The notch window, its screens, the first-launch welcome and its transitions |
 | `App/Character.swift`, `Closet.swift`, `Loop.swift` | Nox itself, drawn in code with no image files, and its wardrobe |
 | `App/Agents.swift`, `Diff.swift`, `Talk.swift`, `Terminal.swift`, `Codex.swift` | Agent sessions, live code changes, replies, new tasks and plan usage |
-| `App/Chat.swift`, `Llm.swift`, `Carry.swift`, `Memory.swift`, `Morning.swift` | Chat with Claude and other models, a window as context, session search and the morning summary |
+| `App/Chat.swift`, `Skills.swift`, `Llm.swift`, `Carry.swift`, `Memory.swift`, `Morning.swift` | Chat with Claude and other models, what the chat can do for you, a window as context, session search and the morning summary |
 | `App/Voice.swift`, `Ear.swift`, `Words.swift` | Dictation, call notes, the wake word and the dictionary |
 | `App/Mac.swift`, `Month.swift`, `Music.swift`, `Services.swift`, `Telegram.swift` | System, calendar, files, music, Mail, GitHub and Telegram |
 | `App/Model.swift`, `Settings.swift`, `Permits.swift`, `Keys.swift` | State, settings, permissions and shortcuts |

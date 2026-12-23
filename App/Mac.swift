@@ -194,6 +194,16 @@ final class Day: ObservableObject {
         let f = DateFormatter(); f.locale = Lang.locale; f.dateFormat = Lang.pick("d 'de' MMMM", "MMMM d")
         return L("el \(f.string(from: d)) a las \(h)")
     }
+    /// Citas y recordatorios de un día cualquiera, para cuando el chat los pide.
+    func agenda(on day: Date) -> String {
+        let c = Calendar.current, from = c.startOfDay(for: day), to = c.date(byAdding: .day, value: 1, to: from)!
+        let found = allowed && !demoData ? store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: nil)).filter { $0.status != .canceled }.map(Self.make) : events.filter { $0.start < to && $0.end > from }
+        var lines = found.sorted { $0.start < $1.start }.map { ($0.allDay ? L("Todo el día") : Self.hour.string(from: $0.start) + "–" + Self.hour.string(from: $0.end)) + ": " + $0.title }
+        lines += NoxApp.shared.save.reminders.filter { $0.date >= from && $0.date < to }.map { Self.hour.string(from: $0.date) + ": " + $0.text + " (recordatorio de Nox)" }
+        let f = DateFormatter(); f.locale = Lang.locale; f.dateFormat = Lang.pick("EEEE d 'de' MMMM", "EEEE, MMMM d")
+        let head = f.string(from: from) + (allowed ? "" : " (sin acceso al calendario: solo recordatorios de Nox; se conecta en Tu día)")
+        return head + ":\n" + (lines.isEmpty ? "nada apuntado" : lines.joined(separator: "\n"))
+    }
     func summary(tomorrow: Bool) -> String {
         let c = Calendar.current, inDay: (Date) -> Bool = { tomorrow ? c.isDateInTomorrow($0) : c.isDateInToday($0) }
         var lines = events.filter { inDay($0.start) || ($0.allDay && !tomorrow) }.map { ($0.allDay ? L("Todo el día") : Self.hour.string(from: $0.start)) + ": " + $0.title }

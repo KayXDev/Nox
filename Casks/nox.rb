@@ -1,6 +1,6 @@
 cask "nox" do
-  version "0.9.0"
-  sha256 "0fd09488e9a4282a623a3f115a95bcf17ca63085dcd45dd1339d66b3a411ff33"
+  version "0.9.1"
+  sha256 "4ee2faafdda404e5b95c6c9205fd1699ef34fcf03f32feca158ba2230b563cfc"
 
   url "https://github.com/KayXDev/Nox/releases/download/v#{version}/Nox.dmg"
   name "Nox"
