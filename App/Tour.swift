@@ -9,6 +9,7 @@ final class TourCaption: ObservableObject {
     static let shared = TourCaption()
     @Published var title = ""
     @Published var text = ""
+    @Published var big = false     // el cierre: Nox en grande y el nombre en el centro
 }
 
 /// El notch arriba, como en la pantalla, y debajo un rótulo que dice qué se está viendo.
@@ -97,7 +98,8 @@ final class Reel: @unchecked Sendable {
 }
 
 extension Dev {
-    static func tour(_ path: String) {
+    /// `launch`: el vídeo de lanzamiento. El mismo recorrido, más ágil, sobre un escritorio de mentira y con el saludo, el rayo y un cierre en grande.
+    static func tour(_ path: String, launch: Bool = false) {
         let env = ProcessInfo.processInfo.environment
         guard let home = env["NOX_HOME"] else { print("Falta NOX_HOME"); exit(2) }
         demoData = true
@@ -113,8 +115,9 @@ extension Dev {
         let scr = NSScreen.main?.frame ?? .zero
         var origin = CGPoint(x: scr.maxX - 3, y: scr.minY + 60)
         if let p = env["NOX_TOUR_POS"]?.split(separator: ",").compactMap({ Double($0) }), p.count == 2 { origin = CGPoint(x: p[0], y: p[1]) }
-        let host = NSHostingView(rootView: TourStage())
-        let w = NSWindow(contentRect: CGRect(origin: origin, size: TourStage.size), styleMask: .borderless, backing: .buffered, defer: false)
+        let stage = launch ? CGSize(width: 1280, height: 720) : TourStage.size
+        let host = NSHostingView(rootView: launch ? AnyView(ChargeStage(size: stage)) : AnyView(TourStage()))
+        let w = NSWindow(contentRect: CGRect(origin: origin, size: stage), styleMask: .borderless, backing: .buffered, defer: false)
         w.isOpaque = true; w.hasShadow = false; w.level = .floating; w.ignoresMouseEvents = true; w.contentView = host; w.orderFrontRegardless()
 
         func song(_ on: Bool) {
@@ -125,16 +128,21 @@ extension Dev {
         func at(_ h: Double) -> Date { Calendar.current.startOfDay(for: Date()).addingTimeInterval(h * 3600) }
 
         Task { @MainActor in
-            @MainActor func wait(_ s: Double) async { try? await Task.sleep(for: .milliseconds(Int(s * 1000))) }
-            Island.shared.warm(); await wait(0.9)
-            guard let reel = Reel(window: UInt32(w.windowNumber), to: URL(fileURLWithPath: path)) else { print("sin captura"); exit(2) }
+            // `hold` espera lo que se le dice; `wait`, en el lanzamiento, algo menos: mismo recorrido a mejor ritmo.
+            @MainActor func hold(_ s: Double) async { try? await Task.sleep(for: .milliseconds(Int(s * 1000))) }
+            let pace = launch ? 0.62 : 1.0
+            @MainActor func wait(_ s: Double) async { await hold(s * pace) }
+            Island.shared.warm(); await hold(0.9)
+            guard let reel = Reel(window: UInt32(w.windowNumber), to: URL(fileURLWithPath: path), fps: launch ? 60 : 30) else { print("sin captura"); exit(2) }
             var marks: [String] = []
             func scene(_ name: String, _ title: String, _ text: String) { marks.append("\(name)\t\(String(format: "%.2f", reel.now))"); FileHandle.standardError.write(Data("\(marks.last!) \(reel.frames)\n".utf8)); cap.title = title; cap.text = text }
             @MainActor func type(_ s: String, _ put: @MainActor (String) -> Void) async { var t = ""; for ch in s { t.append(ch); put(t); await wait(0.045) } }
             reel.start()
 
             scene("hola", "Meet Nox", "A small bat that lives in your Mac's notch")
-            await wait(1.5); app.peek = true; app.feel(.happy, 2); await wait(2.0)
+            if launch {
+                await hold(0.7); Charge.shared.greet(title: L("Buenos días"), line: L("Próxima cita: \("Design review"), \("10:00")"), hour: 9); await hold(Charge.length("hola") + 0.35)
+            } else { await wait(1.5); app.peek = true; app.feel(.happy, 2); await wait(2.0) }
 
             scene("abrir", "Click to open", "Your day and your Mac at a glance")
             Day.shared.events = [DayEvent(id: "p", title: "Design review", start: Date().addingTimeInterval(9 * 60 + 40), end: Date().addingTimeInterval(40 * 60), allDay: false, link: URL(string: "https://meet.google.com/x"), color: hex(0x4D8BFF))]
@@ -205,6 +213,12 @@ extension Dev {
             await type("How is my Mac doing?") { Chat.shared.draft = $0 }; await wait(0.5)
             Chat.shared.draft = ""; Chat.shared.messages = [Message(mine: true, text: "How is my Mac doing?")]; await wait(0.7)
             Chat.shared.messages.append(Message(mine: false, text: mac.summary)); await wait(2.6)
+            if launch {
+                // Y además hace cosas: lo que se pide con tus palabras.
+                await type("Move the report to 4pm tomorrow and drop the Tebex reminder") { Chat.shared.draft = $0 }; await wait(0.5)
+                Chat.shared.draft = ""; Chat.shared.messages.append(Message(mine: true, text: "Move the report to 4pm tomorrow and drop the Tebex reminder")); await wait(0.9)
+                Chat.shared.messages.append(Message(mine: false, text: "Done.\n✓ Reminder moved: Send the report, tomorrow 16:00.\n✓ Reminder removed: Renew Tebex.")); await hold(2.4)
+            }
 
             scene("calendario", "Your whole month", "Events, reminders and a heads-up before each meeting")
             let cal = Calendar.current, day = Day.shared, t0 = cal.startOfDay(for: Date())
@@ -269,6 +283,13 @@ extension Dev {
             app.tab = .files; await wait(2.2)
             app.dragging = true; await wait(2.6); app.dragging = false; await wait(0.5)
 
+            if launch {
+                scene("rayo", "Plug in your Mac", "Lightning strikes")
+                app.open = false; await hold(0.9)
+                Charge.shared.play(style: "rayo", level: 0.74, minutes: 72, watts: 67); await hold(Charge.length("rayo") + 0.3)
+                app.open = true
+            }
+
             scene("cueva", "And it's a pet, too", "It levels up, eats, hunts fireflies and brings things back")
             app.tab = .cave; await wait(3.0)
 
@@ -288,9 +309,12 @@ extension Dev {
             app.toast = Toast(title: "Design review", text: L("Empieza en 5 min"), mood: .alert, button: L("Entrar"), seconds: 60); await wait(2.8)
             app.toast = nil; await wait(0.8)
 
-            scene("fin", "Nox", "github.com/KayXDev/Nox")
-            app.peek = true; app.feel(.love, 3); await wait(2.6)
-            app.peek = false; await wait(1.4)
+            if launch { app.save.skin = "coral"; app.save.outfit = "none"; scene("fin", "Nox", "Free and open source · github.com/KayXDev/Nox"); cap.big = true; app.feel(.love, 4); await hold(3.6) }
+            else {
+                scene("fin", "Nox", "github.com/KayXDev/Nox")
+                app.peek = true; app.feel(.love, 3); await wait(2.6)
+                app.peek = false; await wait(1.4)
+            }
             marks.append("total\t\(String(format: "%.2f", reel.now))")
             try? marks.joined(separator: "\n").write(toFile: path + ".txt", atomically: true, encoding: .utf8)
             reel.stop()

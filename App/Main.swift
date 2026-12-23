@@ -78,6 +78,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let i = CommandLine.arguments.firstIndex(of: "--film"), i + 1 < CommandLine.arguments.count { Dev.film(CommandLine.arguments[i + 1]); return }
         if let i = CommandLine.arguments.firstIndex(of: "--tour"), i + 1 < CommandLine.arguments.count { Dev.tour(CommandLine.arguments[i + 1]); return }
         if let i = CommandLine.arguments.firstIndex(of: "--chargefilm"), i + 1 < CommandLine.arguments.count { Dev.chargefilm(CommandLine.arguments[i + 1]); return }
+        if let i = CommandLine.arguments.firstIndex(of: "--launchfilm"), i + 1 < CommandLine.arguments.count { Dev.tour(CommandLine.arguments[i + 1], launch: true); return }
         if let i = CommandLine.arguments.firstIndex(of: "--voicetest"), i + 1 < CommandLine.arguments.count { Dev.voicetest(CommandLine.arguments[i + 1]); return }
         if let i = CommandLine.arguments.firstIndex(of: "--eartest") { Dev.eartest(Array(CommandLine.arguments.dropFirst(i + 1))); return }
         if CommandLine.arguments.contains("--plenatest") { Dev.fulltest(); return }

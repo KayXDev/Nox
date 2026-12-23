@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nox — a small bat that lives in your Mac's notch</title>
+<meta name="description" content="Nox is a native macOS pet and assistant that lives in the notch. It follows your coding agents, asks before they act, and shows your day, your music and your Mac at a glance.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Nox — a small bat that lives in your Mac's notch">
+<meta property="og:description" content="It follows your coding agents, asks before they act, and shows your day, your music and your Mac at a glance.">
+<meta property="og:image" content="https://kayxdev.github.io/Nox/Assets/overview.png">
+<meta property="og:url" content="https://kayxdev.github.io/Nox/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="Assets/icon.png">
+<style>
+:root { --bg: #0b0b10; --card: #14141c; --line: #24242f; --text: #f3f1f6; --soft: #a9a6b8; --coral: #ff9f7c; --deep: #cf5648; --green: #30e57e; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+header { position: sticky; top: 0; z-index: 5; background: rgba(11, 11, 16, 0.82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+header .wrap { display: flex; align-items: center; gap: 26px; height: 60px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; text-decoration: none; margin-right: auto; }
+.brand img { width: 30px; height: 30px; border-radius: 8px; }
+nav a { color: var(--soft); text-decoration: none; font-size: 15px; }
+nav a:hover { color: var(--text); }
+nav { display: flex; gap: 24px; }
+.hero { text-align: center; padding: 84px 0 56px; background: radial-gradient(900px 420px at 50% -60px, rgba(255, 159, 124, 0.2), transparent 70%); }
+.hero img.icon { width: 124px; height: 124px; border-radius: 28px; box-shadow: 0 18px 60px rgba(255, 159, 124, 0.24); }
+h1 { font-size: clamp(34px, 6vw, 60px); line-height: 1.08; letter-spacing: -0.02em; margin: 30px auto 18px; max-width: 14ch; }
+h1 em { font-style: normal; color: var(--coral); }
+.lead { color: var(--soft); font-size: clamp(17px, 2.2vw, 21px); max-width: 60ch; margin: 0 auto 32px; }
+.cta { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+.btn { display: inline-flex; align-items: center; gap: 9px; padding: 14px 24px; border-radius: 14px; font-weight: 650; text-decoration: none; border: 1px solid var(--line); background: var(--card); transition: transform 0.15s ease, background 0.15s ease; }
+.btn:hover { transform: translateY(-2px); background: #1b1b25; }
+.btn.main { background: var(--coral); color: #2a120c; border-color: transparent; }
+.btn.main:hover { background: #ffb195; }
+.meta { color: var(--soft); font-size: 14px; margin-top: 18px; }
+.film { margin: 54px auto 0; max-width: 980px; border-radius: 22px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6), 0 0 120px rgba(255, 159, 124, 0.1); }
+.film video { display: block; width: 100%; height: auto; }
+section { padding: 76px 0; border-top: 1px solid var(--line); }
+h2 { font-size: clamp(27px, 4vw, 38px); letter-spacing: -0.015em; margin: 0 0 10px; }
+.sub { color: var(--soft); margin: 0 0 38px; max-width: 62ch; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; }
+.card img { display: block; width: 100%; height: auto; background: #000; aspect-ratio: 8 / 3; object-fit: cover; }
+.card div { padding: 18px 20px 22px; }
+.card h3 { margin: 0 0 6px; font-size: 19px; }
+.card p { margin: 0; color: var(--soft); font-size: 15.5px; }
+.more { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px 34px; margin: 38px 0 0; padding: 0; list-style: none; }
+.more li { padding-left: 22px; position: relative; color: var(--soft); font-size: 16px; }
+.more li::before { content: ""; position: absolute; left: 0; top: 0.62em; width: 8px; height: 8px; border-radius: 50%; background: var(--coral); }
+.more b { color: var(--text); font-weight: 600; }
+.steps { counter-reset: step; display: grid; gap: 14px; padding: 0; margin: 0 0 26px; list-style: none; max-width: 760px; }
+.steps li { counter-increment: step; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 20px 16px 62px; position: relative; }
+.steps li::before { content: counter(step); position: absolute; left: 18px; top: 15px; width: 30px; height: 30px; border-radius: 50%; background: rgba(255, 159, 124, 0.16); color: var(--coral); font-weight: 700; display: grid; place-items: center; }
+code, pre { font: 14.5px/1.55 ui-monospace, "SF Mono", Menlo, monospace; }
+code { background: #1d1d28; padding: 2px 6px; border-radius: 6px; }
+pre { background: #101017; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; overflow-x: auto; max-width: 760px; margin: 12px 0 0; }
+pre code { background: none; padding: 0; }
+.note { color: var(--soft); font-size: 15px; max-width: 760px; }
+footer { border-top: 1px solid var(--line); padding: 34px 0 46px; color: var(--soft); font-size: 14.5px; text-align: center; }
+footer a { color: var(--text); }
+@media (max-width: 640px) { nav a.hide { display: none; } .hero { padding-top: 56px; } section { padding: 56px 0; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="Assets/icon.png" alt="">Nox</a>
+    <nav>
+      <a class="hide" href="#features">Features</a>
+      <a class="hide" href="#install">Install</a>
+      <a class="hide" href="#privacy">Privacy</a>
+      <a href="https://github.com/KayXDev/Nox">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <div class="hero">
+    <div class="wrap">
+      <img class="icon" src="Assets/icon.png" alt="The Nox icon: a small coral bat on a black background">
+      <h1>A small bat that lives in your Mac's <em>notch</em></h1>
+      <p class="lead">Nox follows your coding agents, asks you before they act, and keeps your day, your music and your Mac one glance away. It is also a pet you can dress up.</p>
+      <div class="cta">
+        <a class="btn main" href="https://github.com/KayXDev/Nox/releases/latest/download/Nox.dmg">Download for Mac</a>
+        <a class="btn" href="https://github.com/KayXDev/Nox">View on GitHub</a>
+      </div>
+      <p class="meta">Free and open source · Apple silicon · macOS 26 or later · with or without a notch</p>
+      <div class="film">
+        <video src="Assets/launch.mp4" poster="Assets/launch.jpg" autoplay muted loop playsinline controls aria-label="A 90-second tour of Nox: the greeting, coding agents and permission requests, live code changes, the chat, calendar, music, dictation, mail, files, the charging animation and the wardrobe"></video>
+      </div>
+    </div>
+  </div>
+
+  <section id="features">
+    <div class="wrap">
+      <h2>Everything happens in the notch</h2>
+      <p class="sub">Hidden until you need it. Move the pointer up and Nox peeks out; click and it opens.</p>
+      <div class="grid">
+        <article class="card"><img src="Assets/agents.gif" loading="lazy" alt="An agent works step by step, asks for permission and its code changes appear line by line"><div><h3>Your coding agents</h3><p>Claude Code, Codex, Cursor and seven more, step by step. Approve or deny their requests from the notch and watch the code change live.</p></div></article>
+        <article class="card"><img src="Assets/search-chat.gif" loading="lazy" alt="Searching past sessions with a question, then asking the chat how the Mac is doing"><div><h3>Ask in your own words</h3><p>A chat that can act: add and move reminders, read your day, control music. Plus search across your past agent sessions.</p></div></article>
+        <article class="card"><img src="Assets/day.gif" loading="lazy" alt="The month view with events, a new reminder being typed and the morning summary"><div><h3>Your day</h3><p>The whole month, a heads-up before each meeting, quick reminders and a summary every morning.</p></div></article>
+        <article class="card"><img src="Assets/music-voice.gif" loading="lazy" alt="The music player, then dictation and the wake word on the closed notch"><div><h3>Music and voice</h3><p>Whatever is playing in any app, dictation into any app, notes from your calls and an optional “Hey Nox”.</p></div></article>
+        <article class="card"><img src="Assets/charging.gif" loading="lazy" alt="A bolt of lightning crosses the notch and strikes Nox while the battery level counts up"><div><h3>Little moments</h3><p>Lightning when you plug in, a wave when you open the lid. Small animations that make the Mac feel alive.</p></div></article>
+        <article class="card"><img src="Assets/pet.gif" loading="lazy" alt="Nox in its cave, then trying on colors and accessories"><div><h3>And it's a pet</h3><p>Nox levels up, eats and hunts fireflies while you focus. 16 colors and 28 accessories, up to seven at a time.</p></div></article>
+      </div>
+      <ul class="more">
+        <li><b>Mail and GitHub.</b> Inbox summaries, reply drafts, your pull requests. Nox never sends mail.</li>
+        <li><b>Telegram.</b> A message from your own bot when an agent finishes or needs you.</li>
+        <li><b>Files.</b> Drop them on the notch to keep them at hand or ask about them.</li>
+        <li><b>Any Mac.</b> No notch? Nox sits in the middle of the menu bar.</li>
+        <li><b>Full-screen friendly.</b> It does not take the keyboard away from your game or video.</li>
+        <li><b>Native.</b> Written in Swift, with no dependencies, in English and Spanish.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <h2>Install</h2>
+      <p class="sub">It takes a minute. Nox then keeps itself up to date.</p>
+      <ol class="steps">
+        <li>Download <a href="https://github.com/KayXDev/Nox/releases/latest/download/Nox.dmg"><code>Nox.dmg</code></a> from the latest release.</li>
+        <li>Open it and drag <b>Nox</b> onto <b>Applications</b>.</li>
+        <li>Open Nox. It is not notarized by Apple yet, so the first time go to <b>System Settings → Privacy &amp; Security</b>, scroll to the bottom and click <b>Open Anyway</b>.</li>
+      </ol>
+      <p class="note">Or with Homebrew:</p>
+      <pre><code>brew tap kayxdev/nox https://github.com/KayXDev/Nox
+brew install --cask kayxdev/nox/nox</code></pre>
+    </div>
+  </section>
+
+  <section id="privacy">
+    <div class="wrap">
+      <h2>Private by design</h2>
+      <p class="sub">Nox has no server and no account. What leaves your Mac is what you choose to send.</p>
+      <ul class="more" style="margin-top:0;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));max-width:900px">
+        <li><b>Stored on your Mac.</b> Everything Nox keeps lives in its own folder in your Library.</li>
+        <li><b>Voice stays local.</b> Speech is transcribed on the Mac and the audio is never saved.</li>
+        <li><b>You approve.</b> Agent permissions are always answered by you, and nothing is sent until you press Return.</li>
+        <li><b>Your own plan.</b> The chat talks to the model you choose, with your own account or key.</li>
+      </ul>
+      <p class="note" style="margin-top:28px">The full list of what goes where is in the <a href="https://github.com/KayXDev/Nox#privacy">README</a>.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    Nox is free and open source under the <a href="https://github.com/KayXDev/Nox/blob/main/LICENSE">MIT license</a>. The code is on <a href="https://github.com/KayXDev/Nox">GitHub</a>; if you like it, a star helps a lot.
+  </div>
+</footer>
+
+</body>
+</html>

@@ -535,10 +535,11 @@ struct ChargeGlow: View {
 /// Un escritorio de mentira con su barra de menús y su notch, ampliado para que se vea bien.
 struct ChargeStage: View {
     static let size = CGSize(width: 1080, height: 500)
+    var size = ChargeStage.size
     @ObservedObject var c = TourCaption.shared
     @ObservedObject var app = NoxApp.shared
     var body: some View {
-        let n = app.notch
+        let n = app.notch, k = size.width / 1080
         ZStack(alignment: .top) {
             LinearGradient(colors: [hex(0x1B2444), hex(0x4A3F7A), hex(0x94608F)], startPoint: .topLeading, endPoint: .bottomTrailing)
             ZStack(alignment: .top) {
@@ -553,15 +554,23 @@ struct ChargeStage: View {
                 NotchShape(radius: 9, ear: 0).fill(.black).frame(width: n.width + NotchShape.ear * 2, height: n.height)
                 IslandView().frame(width: Island.panelSize.width, height: Island.panelSize.height)
             }
-            .frame(width: Island.panelSize.width, height: 300, alignment: .top).scaleEffect(1.5, anchor: .top)
-            VStack(spacing: 5) {
-                Text(c.title).font(.system(size: 24, weight: .semibold, design: .rounded)).foregroundStyle(.white)
-                Text(c.text).font(.system(size: 15, weight: .medium)).foregroundStyle(.white.opacity(0.72))
+            .frame(width: size.width / 1.5, height: (size.height - 60) / 1.5, alignment: .top).scaleEffect(1.5, anchor: .top)
+            VStack(spacing: 5 * k) {
+                Text(c.title).font(.system(size: 24 * k, weight: .semibold, design: .rounded)).foregroundStyle(.white)
+                Text(c.text).font(.system(size: 15 * k, weight: .medium)).foregroundStyle(.white.opacity(0.72))
             }
-            .id(c.title).transition(.opacity)
-            .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 26)
+            .id(c.title).transition(.opacity).opacity(c.big ? 0 : 1)
+            .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 26 * k)
+            if c.big {
+                VStack(spacing: 10 * k) {
+                    NoxView(mood: .love, fps: 60, badge: false).frame(width: 220 * k, height: 180 * k)
+                    Text(c.title).font(.system(size: 64 * k, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                    Text(c.text).font(.system(size: 21 * k, weight: .medium)).foregroundStyle(.white.opacity(0.78))
+                }
+                .frame(maxHeight: .infinity).transition(.opacity.combined(with: .scale(scale: 0.92)))
+            }
         }
-        .frame(width: Self.size.width, height: Self.size.height).animation(.easeInOut(duration: 0.3), value: c.title)
+        .frame(width: size.width, height: size.height).animation(.easeInOut(duration: 0.3), value: c.title).animation(.spring(response: 0.5, dampingFraction: 0.8), value: c.big)
     }
 }
 

@@ -11,8 +11,9 @@
 ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-M1%20or%20later-1C1D24)
 ![Swift](https://img.shields.io/badge/Swift-native-FF8A3D)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-5B6CFF)
+[![License: MIT](https://img.shields.io/badge/license-MIT-1C1D24)](LICENSE)
 
-[Download](https://github.com/KayXDev/Nox/releases/latest) · [Features](#features) · [Installation](#installation) · [Usage](#usage) · [FAQ](#faq)
+[Website and video tour](https://kayxdev.github.io/Nox/) · [Download](https://github.com/KayXDev/Nox/releases/latest) · [Features](#features) · [Installation](#installation) · [Usage](#usage) · [FAQ](#faq)
 
 <img src="Assets/overview.png" width="820" alt="Four views of Nox open below the notch: the home screen while Claude Code works on a project, with the next meeting, a Join button and counters for unread mail and pull requests, a permission request with Deny and Allow buttons, a live diff of the file an agent is editing, and the summary of the day with meetings, reminders and unread mail">
 
@@ -267,3 +268,7 @@ The code and its comments are in Spanish. A text shown on screen is written in S
 ## Feedback
 
 Found a bug or have an idea? [Open an issue](https://github.com/KayXDev/Nox/issues) and include your Mac model and macOS version.
+
+## License
+
+[MIT](LICENSE). Use it, change it, share it.
