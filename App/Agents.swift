@@ -386,8 +386,13 @@ final class Agents: ObservableObject {
         if NoxApp.shared.save.fruit < 20 { NoxApp.shared.save.fruit += 1 }
         // Con un mensaje tuyo en cola aún no ha terminado: sigue enseguida.
         guard queued[s.id] == nil, !s.hidden else { return }
-        Sound.play(.done)
         Telegram.shared.tell(s, "Ha terminado.")
+        // Con sitio, lo celebra con la escena; si no, el aviso de siempre.
+        if NoxApp.shared.save.cheer, Charge.shared.free {
+            Charge.shared.cheer(project: s.project, agent: s.agent, line: s.last, plus: s.plus, minus: s.minus, sound: true)
+            NoxApp.shared.feel(.happy, Charge.length("hecho") + 2); return
+        }
+        Sound.play(.done)
         notify(s, title: "\(s.project): terminado", text: s.last.isEmpty ? "\(s.agent) ha acabado." : s.last, mood: .happy)
     }
     private func notify(_ s: AgentSession, title: String, text: String, mood: Mood) {

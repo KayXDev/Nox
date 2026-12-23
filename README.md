@@ -34,7 +34,7 @@ It is a native Swift app with no dependencies, no account and no server of its o
 | **Live code** | While an agent edits, see the lines it adds and removes, whether it uses its own tools or a shell command. Pin the panel to keep it open. |
 | **Reply and start tasks** | Reply to a Claude Code session or prepare a new task in one of your projects, or on files you drop on the notch. Nothing is sent until you press Return. |
 | **Session search** | Search everything you have discussed with Claude Code, by words or with a question, and continue that session in Claude or VS Code. |
-| **Chat** | Talk to Claude with your own plan through Claude Code or with an API key, or pick OpenAI, Gemini, DeepSeek or a local model in Ollama or LM Studio. Keys stay in the Keychain. It reads text, PDF, Word documents and images, and it can act for you: reminders, your day, music, volume, opening apps and pages, focus sessions. |
+| **Chat** | Talk to Claude with your own plan through Claude Code or with an API key, or pick OpenAI, Gemini, DeepSeek or a local model in Ollama or LM Studio. Keys stay in the Keychain. It reads text, PDF, Word documents and images, and it can act for you: reminders, your day, music, volume, opening apps and pages, focus sessions. With Claude it also searches the web when a question needs something current, and lists the pages it used under the answer. |
 | **A window as context** | Drag Nox from the home screen onto any window to attach a picture of it to the chat. |
 | **Morning summary** | Your meetings, reminders, unread mail and what your agents did, the first time you use your Mac each morning. |
 | **Dictation and call notes** | Dictate into any app, offline, in any language your Mac can transcribe, with your own dictionary of names and saved phrases. Paste it as is, polished, translated or turned into a prompt, and see your words, time saved and streak. Nox can also transcribe a call and summarize it. |
@@ -47,6 +47,7 @@ It is a native Swift app with no dependencies, no account and no server of its o
 | **Any Mac, notch or not** | On a screen without a notch (an iMac, a Mac mini, an older MacBook, an external display) Nox sits in the middle of the menu bar as a small tab, the whole bar, or nothing until you move the pointer up. It notices by itself; with several screens you choose which one it lives on. |
 | **A hello when you open the lid** | Open your MacBook (or wake your Mac) and Nox drops out of the notch, waves and tells you one useful thing: your next event today, how long you were away, or the battery level. A sun by day, a moon at night. In the morning it steps aside for the day summary. |
 | **Plugging in** | Plug in your Mac and a bolt of lightning crosses the notch and strikes Nox while the battery level counts up, with the charger's wattage and the time left when macOS knows them. Prefer something else? Choose liquid energy, a quiet glow around the notch, or nothing at all in Settings. |
+| **Small moments** | Three more scenes play in the notch, each with a switch in Settings. When the battery runs low, Nox droops, the bar drains to what is left and it asks to be plugged in. When Bluetooth headphones connect, a pair drops onto its ears and it dances over an equalizer with their name. When a coding agent finishes, Nox jumps under a burst of confetti, a tick draws itself, and you see the project, the lines changed and the last thing the agent said. If something is already in front, you get the usual notice instead. |
 | **Full-screen friendly** | Over a full-screen app or game, opening Nox and pressing its buttons does not take the keyboard away from it. |
 | **Updates** | Nox tells you when there is a new version and installs it with one click. |
 | **A pet, too** | Nox levels up, eats, hunts fireflies and brings things back. Dress it with 16 colors and 28 accessories, up to seven at a time. |
@@ -69,6 +70,10 @@ It is a native Swift app with no dependencies, no account and no server of its o
 <tr>
 <td><img src="Assets/charging.gif" alt="A bolt of lightning crosses the notch and strikes Nox, which shakes it off and smiles while the battery level counts up to 74 percent"><br><b>Plugging in.</b> Lightning, liquid energy or a quiet glow, your choice.</td>
 <td><img src="Assets/hello.gif" alt="Nox drops out of the notch, bounces, waves its wings and says good morning with the next event of the day, next to a small sun"><br><b>Opening the lid.</b> A wave and the next thing on your day.</td>
+</tr>
+<tr>
+<td><img src="Assets/done.gif" alt="Nox jumps under falling confetti while a green tick draws itself next to the project name, the lines changed and the agent's last message"><br><b>An agent finishes.</b> Confetti, the project and what it said.</td>
+<td><img src="Assets/headphones.gif" alt="A pair of headphones drops onto Nox, which starts dancing next to the name AirPods Pro and a moving equalizer"><br><b>Headphones connect.</b> Nox puts them on and dances.</td>
 </tr>
 </table>
 
@@ -153,9 +158,10 @@ Anything else goes to the chat model, which can ask Nox to do things for you. Yo
 | Check your Mac and what your agents are doing | See your screen |
 | Play, pause and skip music; set the volume; dark or light mode | Change your calendar |
 | Open an app, a web page or a web search | |
+| With Claude, search the web for something current | Open links by itself after a search |
 | Start a focus session, copy a text to the clipboard, open a Nox tab | |
 
-Each thing it does shows up in the chat as a line starting with ✓. While files are attached to the conversation it will not open pages or searches, so nothing a file says can leave your Mac that way.
+Each thing it does shows up in the chat as a line starting with ✓. While files are attached to the conversation it will not open pages or searches, so nothing a file says can leave your Mac that way. After a web search it will only add a reminder you asked for: a page it read cannot make it open, copy or change anything.
 
 ### Permissions
 
@@ -177,6 +183,8 @@ All of them are optional: without one, only the feature next to it stops working
 - To show what a shell command changed, the hook keeps a temporary copy of the project's text files (up to 4,000 files under 300 KB, no hidden files or keys) and deletes it when the session ends.
 - The model you choose for the chat (Claude by default) receives what you write, the files and window pictures you attach, the emails you ask it to summarize or answer, the text of a call when you ask for its summary, and your dictation if you turn on polishing, translation or prompt mode. Saved words and phrases are masked first. With Ollama or LM Studio none of this leaves your Mac.
 - So that it can act for you, each chat message also carries the current time, your Nox reminders and what is playing. Your calendar for a day, your Mac's status or what your agents are doing are only sent when your question needs them.
+- When the chat searches the web, the search is run by Claude: through Claude Code with your plan, or through Anthropic's API if you use a key (there it is off until you turn it on, because each search is billed). Nox itself fetches no pages. You can turn it off in Settings, and it never runs while a file is attached.
+- To notice headphones connecting, Nox reads the name of the current sound output from macOS. It does not open the microphone or talk to the device.
 - Mail rules only mark messages as read or flag them. Nox never sends, moves or deletes mail.
 - With Telegram connected, your bot receives the project name, the agent and what happened (finished, failed, waiting), never code or what the agent wrote. The token is kept in the Keychain.
 - To look for new versions, Nox asks GitHub for the latest release of this repository. It only installs a `Nox.dmg` from these releases that is signed like the copy you already have.

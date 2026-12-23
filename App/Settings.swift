@@ -57,7 +57,7 @@ struct SettingsView: View {
         let w = plain(words)
         return plain(query).split(separator: " ").allSatisfy { w.contains($0) }
     }
-    static let words = ["nox nombre sonidos saludar saludo tapa abrir despertar cargador enchufar batería animación rayo esconderse notch pantalla monitor pestaña barra cursor trackpad iniciar sesión descanso general dock idioma language english bienvenida welcome ayuda", "permisos micrófono accesibilidad grabación pantalla calendario terminal mail privacidad automatización", "carpeta datos copias"]
+    static let words = ["nox nombre sonidos saludar saludo tapa abrir despertar cargador enchufar batería baja animación animaciones rayo auriculares airpods cascos agente termina celebrar confeti esconderse notch pantalla monitor pestaña barra cursor trackpad iniciar sesión descanso general dock idioma language english bienvenida welcome ayuda", "permisos micrófono accesibilidad grabación pantalla calendario terminal mail privacidad automatización", "carpeta datos copias"]
     private func hit(_ words: String) -> Bool { Self.hit(words, m.query) }
     var body: some View {
         VStack(spacing: 0) {
@@ -76,6 +76,16 @@ struct SettingsView: View {
                 }
                 Toggle("Saludar al abrir el Mac", isOn: $app.save.hello)
                 if app.save.hello { Button("Probar el saludo") { MacInfo.shared.greet(away: 0, force: true) } }
+                if MacInfo.shared.hasBattery { Toggle("Animación de batería baja", isOn: $app.save.low) }
+                Toggle("Animación al conectar unos auriculares", isOn: $app.save.buds)
+                Toggle("Celebrar cuando un agente termina", isOn: $app.save.cheer)
+                LabeledContent("Probar las animaciones") {
+                    HStack(spacing: 6) {
+                        if MacInfo.shared.hasBattery { Button("Batería") { Charge.shared.low(level: min(MacInfo.shared.battery, 0.1), minutes: 24, sound: true) } }
+                        Button("Auriculares") { MacInfo.shared.buds(MacInfo.sound().flatMap { $0.wireless ? $0.name : nil } ?? "AirPods Pro", force: true) }
+                        Button("Agente") { Charge.shared.cheer(project: app.save.name, agent: "Claude Code", line: L("Listo: he arreglado el fallo y pasan todas las pruebas."), plus: 128, minus: 34, sound: true) }
+                    }
+                }
                 if app.hasNotch { Toggle("Esconderse cuando no pasa nada", isOn: $app.save.hideIdle) }
                 else { Picker("Sin notch, cuando no pasa nada", selection: $app.save.flat) { ForEach(Flat.all, id: \.id) { Text(L($0.hint)).tag($0.id) } } }
                 if Island.screens.count > 1 || !app.save.screen.isEmpty {
@@ -112,7 +122,7 @@ struct SettingsView: View {
                     } label: { Text(L(t.name)); if old { Text("Actualiza la conexión para poder responder desde el notch.").foregroundStyle(.orange) } }
                 }
             } header: { Text("Agentes") } footer: { Text("Muestra tus sesiones. En Claude Code y Codex también apruebas permisos desde el notch; en los demás ves qué hacen y te avisa cuando terminan o te esperan. Las copias de tus ajustes quedan en la carpeta de datos de Nox.") } }
-            if hit("chat modelo clave api openai gemini deepseek ollama lm studio claude responde local") { Section {
+            if hit("chat modelo clave api openai gemini deepseek ollama lm studio claude responde local buscar internet web búsqueda") { Section {
                 Picker("Responde con", selection: Binding(get: { chat.provider }, set: { app.save.provider = $0; m.syncKey(); chat.loadModels() })) {
                     Text("Tu plan de Claude (Claude Code)").tag("cli"); Text("Clave de API de Claude").tag("api")
                     ForEach(Provider.others) { Text(L($0.name)).tag($0.id) }
@@ -130,6 +140,12 @@ struct SettingsView: View {
                     HStack { SecureField(L(m.hasKey ? "Hay una clave guardada" : (chat.other?.hint ?? "sk-ant-…")), text: $m.key); Button("Guardar") { m.saveKey() }.disabled(m.key.isEmpty) }
                     if m.hasKey { Button("Borrar clave") { Keychain.write("", SettingsModel.account); m.syncKey() } }
                 } else if chat.provider == "cli", ClaudeCLI.path == nil { Text("No encuentro Claude Code en este Mac.").foregroundStyle(.red) }
+                if chat.other == nil {
+                    Toggle(isOn: chat.provider == "cli" ? $app.save.webSearch : $app.save.webPaid) {
+                        Text("Buscar en internet cuando haga falta")
+                        Text(L(chat.provider == "cli" ? "Para noticias, precios o versiones. Va incluido en tu plan." : "Anthropic cobra cada búsqueda aparte: 1 céntimo de dólar, más lo que ocupe lo que encuentra."))
+                    }
+                }
             } header: { Text("Chat") } footer: { Text("Lo que escribes en el chat y los archivos que adjuntas se envían al modelo que elijas; con Ollama o LM Studio no salen de tu Mac. Las claves se guardan en el Llavero. Resúmenes, borradores y el pulido del dictado usan ese mismo modelo. Las órdenes como «abre Safari» se resuelven en tu Mac.") } }
             if hit("música musica reproductor suena spotify canción") { Section {
                 Toggle("Mostrar y controlar lo que suena", isOn: Binding(get: { app.save.player }, set: { app.save.player = $0; $0 ? Music.shared.start() : Music.shared.stop() }))
@@ -200,9 +216,11 @@ struct SettingsView: View {
 enum SettingsWindow {
     private static var window: NSWindow?
     static var visible: Bool { window?.isVisible ?? false }
+    static var loaded: Bool { window != nil }
     private static let watcher = Watcher()
     private final class Watcher: NSObject, NSWindowDelegate {
-        func windowWillClose(_ n: Notification) { DispatchQueue.main.async { SettingsWindow.dock() } }
+        // Al cerrar se suelta la ventana entera: escondida seguiría redibujándose con cada cambio y acumulando memoria.
+        func windowWillClose(_ n: Notification) { DispatchQueue.main.async { SettingsWindow.drop(); SettingsWindow.dock() } }
     }
     /// Nox vive en el notch. En el Dock está mientras tengas abiertos los ajustes, o siempre si lo eliges.
     static func dock() {
@@ -210,6 +228,8 @@ enum SettingsWindow {
         let want: NSApplication.ActivationPolicy = NoxApp.shared.save.dock || visible ? .regular : .accessory
         if NSApp.activationPolicy() != want { NSApp.setActivationPolicy(want) }
     }
+    static func hide() { window?.close() }
+    static func drop() { guard let w = window, !w.isVisible else { return }; w.delegate = nil; w.contentView = nil; window = nil }
     static func show() {
         if window == nil {
             let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 500, height: 680), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)

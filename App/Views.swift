@@ -559,11 +559,23 @@ struct ChatView: View {
                     ForEach(chat.messages) { m in
                         VStack(alignment: m.mine ? .trailing : .leading, spacing: 3) {
                             ForEach(m.files, id: \.self) { Label(L($0), systemImage: "paperclip").font(.system(size: 11)).foregroundStyle(soft) }
-                            if m.text.isEmpty { Text("Pensando…").font(.system(size: 13)).foregroundStyle(soft).phaseAnimator([1, 0.4]) { v, o in v.opacity(o) } animation: { _ in .easeInOut(duration: 0.7) } }
+                            if m.text.isEmpty { Text(L(m.searching ? "Buscando en internet…" : "Pensando…")).font(.system(size: 13)).foregroundStyle(soft).phaseAnimator([1, 0.4]) { v, o in v.opacity(o) } animation: { _ in .easeInOut(duration: 0.7) } }
                             else {
                                 Text(m.text).font(.system(size: 13)).textSelection(.enabled).foregroundStyle(m.failed ? hex(0xFFB4AB) : .white)
                                     .padding(.horizontal, m.mine ? 12 : 0).padding(.vertical, m.mine ? 7 : 2)
                                     .background { if m.mine { RoundedRectangle(cornerRadius: 15).fill(raised) } }
+                                // De dónde sale lo que ha buscado: cada una abre su página.
+                                if !m.sources.isEmpty {
+                                    HStack(spacing: 5) {
+                                        ForEach(m.sources, id: \.self) { s in
+                                            Button { if let u = URL(string: s.url) { NSWorkspace.shared.open(u) } } label: {
+                                                Label { Text(verbatim: s.host).lineLimit(1) } icon: { Image(systemName: "link") }
+                                                    .font(.system(size: 10.5, weight: .medium)).foregroundStyle(soft)
+                                                    .padding(.horizontal, 8).padding(.vertical, 3.5).background(Capsule().fill(raised))
+                                            }.buttonStyle(.plain).help(s.title).accessibilityLabel(L("Fuente: \(s.host)"))
+                                        }
+                                    }
+                                }
                             }
                         }.frame(maxWidth: .infinity, alignment: m.mine ? .trailing : .leading).padding(m.mine ? .leading : .trailing, 40).transition(.soft(y: 14, scale: 1))
                     }

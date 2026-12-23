@@ -357,6 +357,9 @@ struct NoxArt {
 }
 
 struct NoxView: View {
+    /// Los ánimos tranquilos se mueven despacio: con menos fotogramas se ven igual y dibujarlos cuesta bastante menos.
+    static let slow: Set<Mood> = [.idle, .think, .sleep, .weak, .sad, .listen]
+    static func rate(_ m: Mood, _ fps: Double) -> Double { slow.contains(m) ? min(fps, 24) : fps }
     @ObservedObject var app = NoxApp.shared
     var mood: Mood? = nil
     var skin: String? = nil
@@ -374,7 +377,7 @@ struct NoxView: View {
         let stage = app.save.stage, emblem = app.save.emblem, badge = badge
         Group {
         if rest, still.key == look, let f = still.frames { LoopView(frames: f, key: look).transition(.opacity) } else {
-        TimelineView(.animation(minimumInterval: 1 / (m == .sleep ? min(fps, 24) : fps))) { time in
+        TimelineView(.animation(minimumInterval: 1 / Self.rate(m, fps))) { time in
             let t = time.date.timeIntervalSinceReferenceDate
             let pose = motion.step(t, mood: m, look: app.look, dress: wears + coat, hero: hero).still(calm)
             Canvas { g, size in

@@ -26,6 +26,10 @@ struct Save: Codable {
     var plug = "rayo"
     /// Al abrir la tapa (o despertar el Mac), Nox baja a saludar.
     var hello = true
+    /// Las otras escenas de la isla: batería baja, unos auriculares que se conectan y un agente que termina.
+    var low = true, buds = true, cheer = true
+    /// El chat busca en internet cuando hace falta. Con tu plan de Claude va incluido; con clave de API se cobra aparte, así que ahí empieza apagado.
+    var webSearch = true, webPaid = false
     /// La pantalla donde vive, por su nombre. Vacío: la que tiene notch y, si no hay, la principal.
     var screen = ""
     var words: [Swap] = [], wakeHeard: [String] = [], ear = false, aloud = true, voice = ""
@@ -290,7 +294,7 @@ final class NoxApp: ObservableObject {
     private var rung: Set<UUID> = []
     /// Un aviso cada vez. Si ya hay uno, o el panel está abierto y no se vería, espera su turno en vez de pisar al otro.
     func say(_ t: Toast) {
-        if toast == nil, !open { present(t) } else { waiting.append((t, Date())); if waiting.count > 8 { waiting.removeFirst() } }
+        if toast == nil, !open, !Charge.shared.on { present(t) } else { waiting.append((t, Date())); if waiting.count > 8 { waiting.removeFirst() } }
     }
     private func present(_ t: Toast) { toast = t; toastStart = Date(); toastEnd = toastStart.addingTimeInterval(t.seconds); feel(t.mood, min(t.seconds, 4)) }
     private func turn(_ t: Date) {
@@ -303,7 +307,7 @@ final class NoxApp: ObservableObject {
             }
         }
         // Los que solo informaban caducan pronto; los que piden algo esperan.
-        while toast == nil, !open, !waiting.isEmpty {
+        while toast == nil, !open, !Charge.shared.on, !waiting.isEmpty {
             let w = waiting.removeFirst()
             if w.toast.button != nil || t.timeIntervalSince(w.at) < 8 { present(w.toast) }
         }
@@ -356,8 +360,7 @@ final class NoxApp: ObservableObject {
             say(Toast(title: "Llevas \(save.breakMinutes) minutos seguidos", text: "Estira las alas un momento.", mood: .weak, seconds: 12))
         }
         if mac.battery < 0.12, !mac.charging, !warnedBattery {
-            warnedBattery = true
-            say(Toast(title: "Queda un \(Int(mac.battery * 100)) % de batería", text: "\(save.name) necesita que lo enchufes.", mood: .weak, seconds: 12))
+            warnedBattery = true; mac.low()
         } else if mac.charging { warnedBattery = false }
         Day.shared.check()
         Agents.shared.prune()

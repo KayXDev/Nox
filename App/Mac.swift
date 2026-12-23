@@ -1,5 +1,6 @@
 // Lo que Nox siente y maneja en tu Mac: sistema, agenda y archivos.
 import AppKit
+import CoreAudio
 import EventKit
 import IOKit.ps
 import SwiftUI
@@ -10,6 +11,7 @@ final class MacInfo: ObservableObject {
     @Published var battery = 1.0
     @Published var charging = true
     @Published var hasBattery = false
+    var minutesLeft: Int? = nil     // lo que el sistema calcula que le queda sin enchufar
     @Published var cpu = 0.0
     @Published var memory = 0.0
     @Published var diskFree = 0.0
@@ -26,6 +28,7 @@ final class MacInfo: ObservableObject {
                   let c = d[kIOPSCurrentCapacityKey] as? Int, let m = d[kIOPSMaxCapacityKey] as? Int, m > 0 else { continue }
             let ac = d[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue, just = hasBattery && ac && !charging
             battery = Double(c) / Double(m); charging = ac; hasBattery = true
+            minutesLeft = ac ? nil : (d[kIOPSTimeToEmptyKey] as? Int).flatMap { $0 > 0 ? $0 : nil }
             if just {
                 let watts = (IOPSCopyExternalPowerAdapterDetails()?.takeRetainedValue() as? [String: Any])?[kIOPSPowerAdapterWattsKey] as? Int
                 plugged(minutes: d[kIOPSTimeToFullChargeKey] as? Int, watts: watts)
@@ -40,6 +43,44 @@ final class MacInfo: ObservableObject {
         Charge.shared.play(style: style, level: battery, minutes: minutes, watts: watts, sound: true)
         app.feel(.happy, Charge.length(style) + 3)
     }
+    /// Queda poca batería. Con sitio, la escena; si no, el aviso de siempre.
+    func low() {
+        let app = NoxApp.shared
+        guard app.save.low, Charge.shared.free else {
+            app.say(Toast(title: "Queda un \(Int(battery * 100)) % de batería", text: "\(app.save.name) necesita que lo enchufes.", mood: .weak, seconds: 12)); return
+        }
+        Charge.shared.low(level: battery, minutes: minutesLeft, sound: true)
+        app.feel(.weak, Charge.length("baja") + 6)
+    }
+
+    // MARK: Auriculares
+
+    private var output: AudioDeviceID = 0, budsAt = Date.distantPast
+    /// La salida de sonido de ahora: su nombre y si va sin cable.
+    static func sound() -> (id: AudioDeviceID, name: String, wireless: Bool)? {
+        func at(_ s: AudioObjectPropertySelector) -> AudioObjectPropertyAddress { AudioObjectPropertyAddress(mSelector: s, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain) }
+        var a = at(kAudioHardwarePropertyDefaultOutputDevice), id = AudioDeviceID(0), n = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &a, 0, nil, &n, &id) == noErr, id != 0 else { return nil }
+        var t = at(kAudioDevicePropertyTransportType), kind = UInt32(0); n = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(id, &t, 0, nil, &n, &kind) == noErr else { return nil }
+        var w = at(kAudioObjectPropertyName), name: Unmanaged<CFString>?; n = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(id, &w, 0, nil, &n, &name) == noErr, let text = name?.takeRetainedValue() as String? else { return nil }
+        return (id, text, kind == kAudioDeviceTransportTypeBluetooth || kind == kAudioDeviceTransportTypeBluetoothLE)
+    }
+    /// El sonido ha cambiado de salida: si ahora va a unos auriculares sin cable, Nox lo celebra.
+    func route() {
+        guard let now = Self.sound(), now.id != output else { return }
+        output = now.id
+        guard now.wireless, Date().timeIntervalSince(budsAt) > 20 else { return }
+        budsAt = Date(); buds(now.name)
+    }
+    func buds(_ name: String, force: Bool = false) {
+        let app = NoxApp.shared
+        guard force || (app.save.buds && Charge.shared.free) else { return }
+        Charge.shared.buds(name, sound: true)
+        app.feel(.dance, Charge.length("audio") + 3)
+    }
+
     // MARK: Abrir la tapa
 
     private var lidShut = false, leftAt: Date?, owed = false, greeted = Date.distantPast
@@ -104,6 +145,10 @@ final class MacInfo: ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { MainActor.assumeIsolated { MacInfo.shared.hello() } }
         }
         lidShut = Self.lidClosed ?? false
+        // La salida de sonido: se apunta la de ahora, para no celebrar unos auriculares que ya estaban puestos.
+        output = Self.sound()?.id ?? 0
+        var out = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &out, DispatchQueue.main) { _, _ in MainActor.assumeIsolated { MacInfo.shared.route() } }
     }
 
     func refresh() {

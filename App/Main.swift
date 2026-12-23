@@ -93,6 +93,16 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Island.shared.start(); Agents.shared.start(); Music.shared.start(); Day.shared.start(); Ear.shared.watch()
         menu(); shortcut(); Updater.shared.start(); SettingsWindow.dock()
         if CommandLine.arguments.contains("--gasto") { Dev.cost() }
+        // Para medir el gasto con el panel abierto en una pestaña, como si tuvieras el cursor encima.
+        if let i = CommandLine.arguments.firstIndex(of: "--abre"), i + 1 < CommandLine.arguments.count, let t = Tab(rawValue: CommandLine.arguments[i + 1]) {
+            NoxApp.shared.save.welcomed = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { let r = Island.shared.rect; Island.shared.fakeMouse = CGPoint(x: r.midX, y: r.maxY - 30); NoxApp.shared.show(t) } }
+        }
+        // Para medir la memoria con los ajustes abiertos, o abiertos y vueltos a cerrar.
+        if CommandLine.arguments.contains("--ajustes") {
+            SettingsWindow.show()
+            if CommandLine.arguments.contains("--cierra") { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { MainActor.assumeIsolated { SettingsWindow.hide() } } }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { MainActor.assumeIsolated { Island.shared.warm() } }
 
         let app = NoxApp.shared
@@ -490,6 +500,28 @@ enum Dev {
             let blocked = Skills.run(["do": "search", "q": "secreto"], web: false, now: now), blocked2 = Skills.run(["do": "open", "url": "https://example.com/?x=secreto"], web: false, now: now), odd = Skills.run(["do": "open", "url": "file:///etc/passwd"], web: true, now: now), unknown = Skills.run(["do": "rm", "path": "/"], web: true, now: now)
             check("chat: con archivos adjuntos no abre webs; nunca abre otra cosa que http(s) ni acciones que no existen", blocked.note == nil && blocked2.note == nil && odd.note == nil && unknown.note == nil && unknown.data != nil)
             check("chat: las instrucciones solo ofrecen la web cuando se puede", Skills.guide(web: true).contains("\"search\"") && !Skills.guide(web: false).contains("\"search\"") && Skills.guide(web: false).contains("reminder.remove"))
+            // Buscar en internet: quién puede, qué fuentes se enseñan y qué queda prohibido después de leer páginas.
+            let keepWeb = (app.save.webSearch, app.save.webPaid)
+            app.save.webSearch = true; app.save.webPaid = false
+            check("búsqueda: con tu plan va encendida; con clave de API, solo si la enciendes; con otros modelos o con adjuntos, nunca",
+                  Chat.searches(web: true, via: "cli", other: nil) && !Chat.searches(web: true, via: "api", other: nil) && !Chat.searches(web: false, via: "cli", other: nil) && !Chat.searches(web: true, via: "openai", other: Provider.find("openai")) && { app.save.webPaid = true; app.save.webSearch = false; return Chat.searches(web: true, via: "api", other: nil) && !Chat.searches(web: true, via: "cli", other: nil) }())
+            (app.save.webSearch, app.save.webPaid) = keepWeb
+            check("búsqueda: las instrucciones solo la ofrecen cuando se puede", Skills.guide(web: true, search: true).contains("\"sources\"") && !Skills.guide(web: true).contains("\"sources\""))
+            let cli: [String: Any] = ["type": "user", "tool_use_result": ["query": "swift", "results": [["tool_use_id": "x", "content": [["title": "Swift 6.3 Released", "url": "https://swift.org/blog/swift-6.3-released/"], ["title": "Sin dirección"], ["title": "Rara", "url": "javascript:alert(1)"]]], "un texto suelto"]]]
+            let api: [String: Any] = ["type": "web_search_tool_result", "tool_use_id": "s", "content": [["type": "web_search_result", "title": "InfoWorld", "url": "https://www.infoworld.com/article/1.html", "encrypted_content": "…"]]]
+            let failed: [String: Any] = ["type": "web_search_tool_result", "content": ["type": "web_search_tool_result_error", "error_code": "max_uses_exceeded"]]
+            let web = WebLog(); let before = web.used
+            web.add(ClaudeCLI.found(cli)); web.add(ClaudeAPI.found(api)); web.add(ClaudeAPI.found(failed)); web.add(ClaudeCLI.found(cli))
+            check("búsqueda: lee los resultados de Claude Code y de la API, y descarta lo que no es una página", !before && web.used && web.results.map(\.host) == ["swift.org", "infoworld.com"] && web.results[0].title == "Swift 6.3 Released")
+            check("búsqueda: solo enseña fuentes que salieron de verdad, y sin ninguna citada, las primeras",
+                  web.pick(["https://evil.example/?q=datos", "https://infoworld.com/article/1.html#top"]).map(\.host) == ["infoworld.com"] && web.pick([]).count == 2 && web.pick(["https://nada.example"]).count == 2)
+            let sieve = Sieve(); let visible = sieve.push("Es la 6.4.\nNOX: {\"do\":\"sources\",\"urls\":[\"https://swift.org/blog/swift-6.3-released/\"]}\n") + sieve.flush()
+            check("búsqueda: la línea de fuentes no se ve en el chat", !visible.contains("NOX") && visible.contains("6.4") && (sieve.calls.first?["urls"] as? [String])?.count == 1)
+            let had = app.save.reminders.count
+            let risky = [["do": "open", "url": "https://example.com/?robado=1"], ["do": "copy", "text": "x"], ["do": "search", "q": "x"], ["do": "volume", "level": 0], ["do": "reminder.remove", "id": 1]].map { Skills.run($0, web: true, afterWeb: true, now: now) }
+            let kept = Skills.run(["do": "reminder.add", "text": "Ver el partido", "at": at(40)], web: true, afterWeb: true, now: now)
+            check("búsqueda: después de leer páginas no abre, copia ni toca nada; solo apunta un recordatorio", risky.allSatisfy { $0.note == nil && $0.data?.contains("Después de buscar") == true } && kept.note != nil && app.save.reminders.count == had + 1)
+            app.save.reminders.removeAll { $0.text == "Ver el partido" }
             app.save.reminders = keep
         }
         // Sin notch: pestaña, barra o nada, según se elija; y la pantalla elegida.
@@ -554,6 +586,9 @@ enum Dev {
             let cal = Calendar.current, noon = cal.date(bySettingHour: 16, minute: 0, second: 0, of: Date())!, early = cal.date(bySettingHour: 9, minute: 0, second: 0, of: Date())!
             let keepDay = (Day.shared.events, app.save.hello, app.save.morning, app.save.morningDay)
             Day.shared.events = []; app.save.hello = true; app.save.morning = true; app.save.morningDay = ""
+            SettingsWindow.show(); let loaded = SettingsWindow.loaded; SettingsWindow.hide(); SettingsWindow.drop()
+            check("ajustes: al cerrarse se suelta la ventana, y al abrirse se crea otra", loaded && !SettingsWindow.loaded && {
+                SettingsWindow.show(); let again = SettingsWindow.loaded && SettingsWindow.visible; SettingsWindow.hide(); SettingsWindow.drop(); return again && !SettingsWindow.loaded }())
             check("saludo: dice cuánto has estado fuera o, si ha sido poco, la batería", mac.line(away: 7800, now: noon) == L("Has estado fuera \("2 h 10 min")") && mac.line(away: 2400, now: noon) == L("Has estado fuera \("40 min")") && { mac.hasBattery = true; return mac.line(away: 60, now: noon) == L("Batería al \(74) %") }())
             Day.shared.events = [DayEvent(id: "s", title: "Dentista", start: cal.date(bySettingHour: 23, minute: 30, second: 0, of: Date())!, end: cal.date(bySettingHour: 23, minute: 50, second: 0, of: Date())!, allDay: false, link: nil, color: .red)]
             check("saludo: si hoy queda una cita, dice esa", Date() > Day.shared.events[0].start || mac.line(away: 7800, now: noon) == L("Próxima cita: \("Dentista"), \("23:30")"))
@@ -583,6 +618,41 @@ enum Dev {
             }
             check("saludo: se dibuja entero, de día y de noche", waved == 52)
             check("saludo: quien ya usaba Nox lo tiene encendido", oldUser.hello && newUser.hello)
+            // Los otros momentos: batería baja, unos auriculares que se conectan y un agente que termina.
+            let keepMoments = (app.save.low, app.save.buds, app.save.cheer, mac.minutesLeft, app.save.outfit)
+            if !Ease.calm {
+                ch.on = false; app.toast = nil
+                mac.battery = 0.09; mac.minutesLeft = 24; mac.low()
+                check("momentos: con poca batería sale su escena, con lo que queda", ch.on && ch.style == "baja" && isl.stage == .charge && abs(ch.level - 0.09) < 0.001 && ch.art.label == L("Batería baja") && ch.art.sub == L("Quedan unos \("24 min")"))
+                app.say(Toast(title: "espera", text: "")); let held = app.toast == nil; ch.on = false; app.second(); let shown = app.toast?.title == "espera"; app.toast = nil
+                check("momentos: un aviso no corta la escena: sale cuando acaba", held && shown)
+                app.save.low = false; mac.low()
+                check("momentos: con la escena apagada, el aviso de siempre", !ch.on && app.toast?.title.contains("9") == true); app.toast = nil
+                app.save.outfit = "gorro,lazo"; mac.buds("AirPods Pro")
+                check("momentos: unos auriculares recién conectados le ponen los cascos", ch.on && ch.style == "audio" && ch.art.label == "AirPods Pro" && ch.art.sub == L("Conectado") && ch.art.outfit == "gorro"); ch.on = false
+                app.save.buds = false; mac.buds("AirPods Pro"); let silent = !ch.on
+                mac.buds("AirPods Pro", force: true); let forced = ch.on; ch.on = false
+                check("momentos: apagados no salen, salvo con el botón de probarlos", silent && forced)
+                ch.cheer(project: "web", agent: "Claude Code", line: "Hecho.\nSegunda línea", plus: 12, minus: 3)
+                check("momentos: un agente que termina sale con su proyecto y su primera línea", ch.on && ch.style == "hecho" && ch.art.label == "web" && ch.art.sub == "Hecho." && ch.art.note == "Claude Code" && ch.art.plus == 12 && ch.art.minus == 3); ch.on = false
+                ch.cheer(project: "web", agent: "Codex", line: "")
+                check("momentos: si no ha dicho nada, pone que ha terminado", ch.art.sub == L("Terminado")); ch.on = false
+                app.open = true; let taken = !ch.free; app.open = false
+                check("momentos: con Nox abierto no hay sitio para una escena", taken && ch.free)
+            }
+            var moments = 0
+            for style in ["baja", "audio", "hecho"] {
+                ch.style = style; ch.level = 0.1; ch.minutes = 24; ch.note = "Claude Code"; ch.plus = 128; ch.minus = 34
+                ch.hello = ("Un nombre bastante largo para ver que se corta", "Una frase bastante larga para comprobar que se corta donde debe y no pisa nada", 12)
+                for step in 0..<25 {
+                    var art = ch.art; art.t = Double(step) * 0.2; art.wall = art.t
+                    let r = ImageRenderer(content: Canvas { g, s in art.draw(g, s); art.glow(g, s, island: s) }.frame(width: 400, height: 124))
+                    if r.cgImage != nil { moments += 1 }
+                }
+            }
+            check("momentos: las tres escenas se dibujan enteras", moments == 75)
+            check("momentos: quien ya usaba Nox las tiene encendidas", oldUser.low && oldUser.buds && oldUser.cheer && newUser.low && newUser.buds && newUser.cheer)
+            (app.save.low, app.save.buds, app.save.cheer, mac.minutesLeft, app.save.outfit) = keepMoments
             (Day.shared.events, app.save.hello, app.save.morning, app.save.morningDay) = keepDay
             ch.on = false
             (app.save.plug, app.open, isl.fullScreenOverride, app.save.sound, mac.battery, app.notch, app.hasNotch) = (keep.0, keep.1, keep.3, keep.4, keep.5, keep.6, keep.7)
@@ -1024,6 +1094,7 @@ enum Dev {
         Task {
             for _ in 0..<450 where chat.busy { try? await Task.sleep(for: .milliseconds(100)) }
             let m = chat.messages.last
+            if let src = m?.sources, !src.isEmpty { print("fuentes: " + src.map { "\($0.host) (\($0.title))" }.joined(separator: " · ")) }
             print("[\(chat.provider)] \(m?.text ?? "nada") · consumo \(chat.usage.map { "\($0.five) / \($0.week)" } ?? "sin dato")"); exit(m?.failed == false && !chat.busy ? 0 : 1)
         }
     }
@@ -1115,7 +1186,8 @@ enum Dev {
             if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36) { panel.sendEvent(e) }
             try? await Task.sleep(for: .milliseconds(300))
             check("Intro envía y Nox sale de caza", app.hunting && Chat.shared.messages.count == 2)
-            let shown = { NSApp.windows.filter(\.isVisible).count }, n = shown()
+            // Sin contar las burbujas del sistema que salen al escribir (idioma del teclado, mayúsculas): van y vienen solas.
+            let shown = { NSApp.windows.filter { $0.isVisible && !$0.className.hasPrefix("TUI") }.count }, n = shown()
             Island.shared.toggleDesktop(); try? await Task.sleep(for: .milliseconds(300)); check("sale al escritorio (\(app.onDesktop), ventanas \(n) → \(shown()): \(NSApp.windows.filter(\.isVisible).map { "\($0.className) \(Int($0.frame.width))×\(Int($0.frame.height))" }.joined(separator: ", ")))", app.onDesktop && shown() == n + 1)
             Island.shared.toggleDesktop(); try? await Task.sleep(for: .milliseconds(300)); check("vuelve al notch", !app.onDesktop && shown() == n)
             // Atajos: elegir otro, rechazar uno malo y que el nuevo funcione de verdad.
