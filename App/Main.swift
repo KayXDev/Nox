@@ -77,6 +77,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if CommandLine.arguments.contains("--githubtest") { Dev.githubtest(); return }
         if let i = CommandLine.arguments.firstIndex(of: "--film"), i + 1 < CommandLine.arguments.count { Dev.film(CommandLine.arguments[i + 1]); return }
         if let i = CommandLine.arguments.firstIndex(of: "--tour"), i + 1 < CommandLine.arguments.count { Dev.tour(CommandLine.arguments[i + 1]); return }
+        if let i = CommandLine.arguments.firstIndex(of: "--chargefilm"), i + 1 < CommandLine.arguments.count { Dev.chargefilm(CommandLine.arguments[i + 1]); return }
         if let i = CommandLine.arguments.firstIndex(of: "--voicetest"), i + 1 < CommandLine.arguments.count { Dev.voicetest(CommandLine.arguments[i + 1]); return }
         if let i = CommandLine.arguments.firstIndex(of: "--eartest") { Dev.eartest(Array(CommandLine.arguments.dropFirst(i + 1))); return }
         if CommandLine.arguments.contains("--plenatest") { Dev.fulltest(); return }
@@ -86,7 +87,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if ProcessInfo.processInfo.environment["NOX_HOME"] == nil, let id = Bundle.main.bundleIdentifier,
            NSRunningApplication.runningApplications(withBundleIdentifier: id).count > 1 { NSApp.terminate(nil); return }
 
-        MacInfo.shared.refresh()
+        MacInfo.shared.refresh(); MacInfo.shared.watch()
         if !HookInstaller.connected.isEmpty { try? HookInstaller.refreshRelay() }
         Island.shared.start(); Agents.shared.start(); Music.shared.start(); Day.shared.start(); Ear.shared.watch()
         menu(); shortcut(); Updater.shared.start(); SettingsWindow.dock()
@@ -512,6 +513,45 @@ enum Dev {
         if let keepState { try? keepState.write(to: Store.file) }
         check("bienvenida: solo para quien instala de cero, no para quien ya usaba Nox", oldUser.welcomed && oldUser.xp == 5 && !newUser.welcomed)
         check("sin notch: quien ya usaba Nox y quien llega de nuevas empiezan con la pestaña y la pantalla automática", oldUser.flat == "tab" && oldUser.screen.isEmpty && newUser.flat == "tab")
+        check("cargador: todos empiezan con el rayo", oldUser.plug == "rayo" && newUser.plug == "rayo")
+        do {
+            let app = NoxApp.shared, isl = Island.shared, ch = Charge.shared, mac = MacInfo.shared
+            let keep = (app.save.plug, app.open, app.toast == nil, isl.fullScreenOverride, app.save.sound, mac.battery, app.notch, app.hasNotch)
+            app.save.sound = false; app.open = false; app.toast = nil; isl.fullScreenOverride = false; mac.battery = 0.74; app.hasNotch = true; app.notch = CGSize(width: 185, height: 32)
+            if !Ease.calm {
+                app.save.plug = "rayo"; mac.plugged(minutes: 72, watts: 67)
+                check("cargador: al enchufar sale la animación elegida, con el nivel de la batería", ch.on && isl.stage == .charge && ch.style == "rayo" && abs(ch.level - 0.74) < 0.001 && isl.size == CGSize(width: 400, height: 124))
+                check("cargador: dice lo que falta y, si no se sabe, nada", ch.sub.contains("1 h 12 min") && { ch.minutes = 45; return ch.sub.contains("45 min") && !ch.sub.contains(" h ") }() && { ch.minutes = -1; return ch.sub.isEmpty }() && { ch.minutes = nil; return ch.sub.isEmpty }())
+                app.open = true; let under = isl.stage == .open; app.open = false
+                app.toast = Toast(title: "a", text: "b"); let below = isl.stage == .toast; app.toast = nil
+                check("cargador: abrir Nox o un aviso pasan por delante", under && below && isl.stage == .charge)
+                ch.on = false
+                app.save.plug = "aurora"; mac.plugged(minutes: nil, watts: nil)
+                check("cargador: la aurora no baja de la barra de menús", ch.on && isl.size == CGSize(width: 385, height: 40)); ch.on = false
+                isl.fullScreenOverride = true; app.save.plug = "rayo"; mac.plugged(minutes: nil, watts: nil)
+                check("cargador: con algo a pantalla completa no se anima", !ch.on); isl.fullScreenOverride = false
+                app.open = true; mac.plugged(minutes: nil, watts: nil); let quiet = !ch.on; app.open = false
+                check("cargador: con Nox abierto tampoco", quiet)
+            }
+            app.save.plug = "none"; mac.plugged(minutes: nil, watts: nil)
+            check("cargador: con «Nada» solo queda el gesto de Nox", !ch.on && app.mood == .eat)
+            ch.style = "rayo"; ch.level = 1; ch.minutes = 30
+            check("cargador: al cien por cien dice que está llena", ch.sub == L("Batería llena"))
+            // Cada fotograma de las tres se dibuja sin tropiezos, de principio a fin.
+            var drawn = 0
+            for style in ["rayo", "liquido", "aurora"] {
+                ch.style = style; ch.level = 0.74; ch.minutes = 72; ch.watts = 67
+                let size = ch.size(app.notch)
+                for step in 0..<24 {
+                    var art = ch.art; art.t = Double(step) * 0.2; art.wall = art.t
+                    let r = ImageRenderer(content: Canvas { g, s in art.draw(g, s); art.glow(g, s, island: s) }.frame(width: size.width, height: size.height))
+                    if r.cgImage != nil { drawn += 1 }
+                }
+            }
+            check("cargador: las tres animaciones se dibujan enteras", drawn == 72)
+            ch.on = false
+            (app.save.plug, app.open, isl.fullScreenOverride, app.save.sound, mac.battery, app.notch, app.hasNotch) = (keep.0, keep.1, keep.3, keep.4, keep.5, keep.6, keep.7)
+        }
         let t0 = Date(timeIntervalSince1970: 1_000_000)
         check("inicio: lo que falta para lo siguiente", HomeView.until(t0.addingTimeInterval(-5), now: t0) == "ahora" && HomeView.until(t0.addingTimeInterval(11 * 60 + 20), now: t0) == "en 12 min" && HomeView.until(t0.addingTimeInterval(7200), now: t0) == "en 2 h" && HomeView.until(t0.addingTimeInterval(7500), now: t0) == "en 2 h 5 min")
         let ev0 = DayEvent(id: "e", title: "Cita", start: t0.addingTimeInterval(3600), end: t0.addingTimeInterval(7200), allDay: false, link: nil, color: .red)

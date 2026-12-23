@@ -44,6 +44,7 @@ It is a native Swift app with no dependencies, no account and no server of its o
 | **Telegram** | Get a message from your own bot when an agent finishes, fails or is waiting for you. Notifications only: permissions are still approved on the Mac. |
 | **Files** | Drop files on the notch to keep them at hand, ask about them or send them to the Trash, and tidy your Downloads folder, with undo. |
 | **Any Mac, notch or not** | On a screen without a notch (an iMac, a Mac mini, an older MacBook, an external display) Nox sits in the middle of the menu bar as a small tab, the whole bar, or nothing until you move the pointer up. It notices by itself; with several screens you choose which one it lives on. |
+| **Plugging in** | Plug in your Mac and a bolt of lightning crosses the notch and strikes Nox while the battery level counts up, with the charger's wattage and the time left when macOS knows them. Prefer something else? Choose liquid energy, a quiet glow around the notch, or nothing at all in Settings. |
 | **Full-screen friendly** | Over a full-screen app or game, opening Nox and pressing its buttons does not take the keyboard away from it. |
 | **Updates** | Nox tells you when there is a new version and installs it with one click. |
 | **A pet, too** | Nox levels up, eats, hunts fireflies and brings things back. Dress it with 16 colors and 28 accessories, up to seven at a time. |
@@ -62,6 +63,9 @@ It is a native Swift app with no dependencies, no account and no server of its o
 <tr>
 <td><img src="Assets/music-voice.gif" alt="The music player, then dictation and the wake word shown on the closed notch"><br><b>Music and voice.</b> Playback, dictation and “Hey Nox”.</td>
 <td><img src="Assets/pet.gif" alt="Nox in its cave, then trying on colors and accessories from its wardrobe"><br><b>The pet.</b> A cave, a wardrobe and 16 colors.</td>
+</tr>
+<tr>
+<td colspan="2" align="center"><img src="Assets/charging.gif" width="50%" alt="A bolt of lightning crosses the notch and strikes Nox, which shakes it off and smiles while the battery level counts up to 74 percent"><br><b>Plugging in.</b> Lightning, liquid energy or a quiet glow, your choice.</td>
 </tr>
 </table>
 
@@ -245,7 +249,7 @@ NOX_HOME=$D NOX_CLAUDE_SETTINGS=$D/s.json $N --tour "$D/tour.mp4"              #
 
 | Path | Contents |
 |---|---|
-| `App/Island.swift`, `Views.swift`, `Welcome.swift`, `Motion.swift` | The notch window, its screens, the first-launch welcome and its transitions |
+| `App/Island.swift`, `Views.swift`, `Welcome.swift`, `Motion.swift`, `Charge.swift` | The notch window, its screens, the first-launch welcome, its transitions and the plug-in animations |
 | `App/Character.swift`, `Closet.swift`, `Loop.swift` | Nox itself, drawn in code with no image files, and its wardrobe |
 | `App/Agents.swift`, `Diff.swift`, `Talk.swift`, `Terminal.swift`, `Codex.swift` | Agent sessions, live code changes, replies, new tasks and plan usage |
 | `App/Chat.swift`, `Skills.swift`, `Llm.swift`, `Carry.swift`, `Memory.swift`, `Morning.swift` | Chat with Claude and other models, what the chat can do for you, a window as context, session search and the morning summary |

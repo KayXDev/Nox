@@ -22,6 +22,8 @@ struct Save: Codable {
     var welcomed = false        // ya vio la bienvenida, o la saltó
     /// En una pantalla sin notch: "tab" (una pestaña pequeña siempre a la vista), "bar" (la barra entera) o "hover" (nada hasta subir el cursor).
     var flat = "tab"
+    /// Lo que se ve al enchufar el Mac: "rayo", "liquido", "aurora" o "none" (solo el gesto de Nox).
+    var plug = "rayo"
     /// La pantalla donde vive, por su nombre. Vacío: la que tiene notch y, si no hay, la principal.
     var screen = ""
     var words: [Swap] = [], wakeHeard: [String] = [], ear = false, aloud = true, voice = ""
@@ -366,7 +368,7 @@ final class NoxApp: ObservableObject {
 
 /// Sonidos propios, sintetizados al vuelo.
 enum Sound {
-    case pet, pop, eat, dizzy, alert, done, level, start
+    case pet, pop, eat, dizzy, alert, done, level, start, zap
     private static var playing: [NSSound] = []
 
     @MainActor static func play(_ s: Sound) {
@@ -381,6 +383,7 @@ enum Sound {
         case .done: notes = [(659, 0.08), (880, 0.14)]
         case .level: notes = [(523, 0.08), (659, 0.08), (784, 0.08), (1047, 0.2)]
         case .start: notes = [(523, 0.08), (784, 0.14)]
+        case .zap: notes = [(1976, 0.025), (1245, 0.025), (2349, 0.03), (988, 0.04), (0, 0.05), (659, 0.07), (988, 0.16)]
         }
         guard let sound = NSSound(data: wav(notes)) else { return }
         sound.volume = 0.35

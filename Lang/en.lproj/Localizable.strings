@@ -66,6 +66,7 @@
 "%@ no tiene modelos." = "%@ has no models.";
 "%@ no tiene ningún modelo descargado." = "%@ has no models downloaded.";
 "%@ no tienes nada apuntado." = "%@ you have nothing scheduled.";
+"%@ para llenarse" = "%@ until full";
 "%@ pesa demasiado. El máximo son 5 MB." = "%@ is too big. The maximum is 5 MB.";
 "%@ por minuto" = "%@ per minute";
 "%@ propone un plan" = "%@ proposes a plan";
@@ -138,6 +139,7 @@
 "%lld no tiene modelos." = "%lld has no models.";
 "%lld no tiene ningún modelo descargado." = "%lld has no models downloaded.";
 "%lld no tienes nada apuntado." = "%lld you have nothing scheduled.";
+"%lld para llenarse" = "%lld until full";
 "%lld pesa demasiado. El máximo son 5 MB." = "%lld is too big. The maximum is 5 MB.";
 "%lld por minuto" = "%lld per minute";
 "%lld propone un plan" = "%lld proposes a plan";
@@ -229,6 +231,7 @@
 "Ajustes de Nox" = "Nox Settings";
 "Ajustes…" = "Settings…";
 "Al acabar cada turno, uno se queda esperando por si le respondes desde el notch.\n\n" = "At the end of each turn, one of them keeps waiting in case you reply from the notch.\n\n";
+"Al enchufar el Mac" = "When you plug in your Mac";
 "Al escritorio" = "To the desktop";
 "Al notch" = "To the notch";
 "Al pulsar la varita, cada correo de la bandeja que encaje se marca como leído o recibe una bandera. Nada se mueve ni se borra, y se puede deshacer." = "When you click the wand, each matching email in the inbox is marked as read or gets a flag. Nothing is moved or deleted, and you can undo it.";
@@ -278,6 +281,7 @@
 "Bandera %lld" = "Flag: %lld";
 "Barra" = "Bar";
 "Batería" = "Battery";
+"Batería llena" = "Battery full";
 "Bigote" = "Mustache";
 "Boina" = "Beret";
 "Borrar" = "Delete";
@@ -473,6 +477,7 @@
 "En pausa." = "Paused.";
 "En silencio." = "Muted.";
 "En una pantalla sin notch me pongo en el centro de la barra de menús." = "On a screen without a notch I sit in the middle of the menu bar.";
+"Energía líquida" = "Liquid energy";
 "Entrada" = "Inbox";
 "Entrar" = "Join";
 "Enviado. Mira tu Telegram." = "Sent. Check your Telegram.";
@@ -693,6 +698,7 @@
 "Más alto." = "Louder.";
 "Más bajo." = "Quieter.";
 "Música" = "Music";
+"Nada" = "Nothing";
 "Nada apuntado." = "Nothing scheduled.";
 "Nada en la agenda." = "Nothing on the agenda.";
 "Nada hasta que subes el cursor" = "Nothing until you move the pointer up";
@@ -850,6 +856,7 @@
 "Presenta su plan" = "Presents its plan";
 "Probando" = "Testing";
 "Probar" = "Test";
+"Probar la animación" = "Try the animation";
 "Prueba con: claude --resume %@" = "Try: claude --resume %@";
 "Prueba con: claude --resume %lld" = "Try: claude --resume %lld";
 "Prueba de %@: así te llegan los avisos." = "Test from %@: this is how alerts will reach you.";
@@ -883,6 +890,7 @@
 "Quitar recordatorio" = "Remove reminder";
 "Quitar terminadas" = "Clear finished";
 "Quitar todo" = "Take everything off";
+"Rayo" = "Lightning";
 "Reabrir Nox" = "Reopen Nox";
 "Reabrir ahora" = "Reopen now";
 "Rechazar" = "Reject";

@@ -82,17 +82,19 @@ struct IslandView: View {
     @ObservedObject var dictation = Dictation.shared
     @ObservedObject var closet = Closet.shared
     @ObservedObject var welcome = Welcome.shared
+    @ObservedObject var charge = Charge.shared
     @Namespace private var space
 
     var body: some View {
         let stage = Island.shared.stage, size = Island.shared.size, hidden = stage == .hidden
-        let shape = NotchShape(radius: stage == .open ? 28 : stage == .toast || stage == .dictation ? 24 : stage == .tab ? 10 : 13, ear: hidden ? 0 : stage == .tab ? 6 : NotchShape.ear)
+        let shape = NotchShape(radius: stage == .open ? 28 : stage == .charge ? charge.radius : stage == .toast || stage == .dictation ? 24 : stage == .tab ? 10 : 13, ear: hidden ? 0 : stage == .tab ? 6 : NotchShape.ear)
         ZStack(alignment: .top) {
             // Cada pantalla nace con su tamaño final: crece la silueta, no se recoloca el texto.
             switch stage {
             case .open: OpenView().frame(width: size.width, height: size.height).transition(Self.enter)
             case .toast: if let t = app.toast { ToastView(toast: t).frame(width: size.width, height: size.height).id(t.id).transition(Self.enter) }
             case .dictation: Group { if ear.awake { EarView() } else { DictationView() } }.frame(width: size.width, height: size.height).transition(Self.enter)
+            case .charge: ChargeView().frame(width: size.width, height: size.height).transition(Self.enter)
             case .closed: ClosedView().frame(width: size.width, height: size.height).transition(Self.enter)
             case .tab: NubView().frame(width: size.width, height: size.height).transition(Self.enter)
             case .hidden: EmptyView()
@@ -106,7 +108,8 @@ struct IslandView: View {
         .padding(.horizontal, -NotchShape.ear)
         .onDrop(of: [.fileURL], isTargeted: Binding(get: { app.dragging }, set: { if $0 { app.dragging = true; app.toast = nil; app.open = true } })) { _ in false }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .animation(stage == .open || stage == .toast ? Ease.open : Ease.close, value: size)
+        .background { ChargeGlow() }
+        .animation(stage == .open || stage == .toast || stage == .charge ? Ease.open : Ease.close, value: size)
         // Detrás del notch ya no se ve, pero sí saldría en una captura de pantalla: se apaga cuando termina de encogerse.
         .opacity(hidden ? 0 : 1).animation(hidden ? .easeOut(duration: 0.12).delay(0.3) : .linear(duration: 0.02), value: hidden)
         .foregroundStyle(.white)

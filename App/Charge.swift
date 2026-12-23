@@ -1,0 +1,481 @@
+// La animación de cuando enchufas el Mac. Todo se dibuja a partir del tiempo transcurrido, para que cada gesto caiga en su sitio.
+import SwiftUI
+
+final class Charge: ObservableObject {
+    static let shared = Charge()
+    @Published var on = false
+    var started = Date()
+    var style = "rayo"          // "rayo" | "liquido" | "aurora"
+    var level = 1.0
+    var minutes: Int? = nil     // lo que falta para llenarse
+    var watts: Int? = nil       // potencia del cargador
+    private var turn = 0
+    static let all: [(id: String, name: String)] = [("rayo", "Rayo"), ("liquido", "Energía líquida"), ("aurora", "Aurora"), ("none", "Nada")]
+
+    static func length(_ style: String) -> Double { style == "aurora" ? 3.6 : style == "liquido" ? 4.4 : 4.2 }
+    var radius: CGFloat { style == "aurora" ? 14 : 26 }
+    func size(_ n: CGSize) -> CGSize {
+        switch style {
+        case "aurora": return CGSize(width: n.width + 200, height: n.height + 8)
+        case "liquido": return CGSize(width: max(400, n.width + 150), height: n.height + 96)
+        default: return CGSize(width: max(400, n.width + 150), height: n.height + 92)
+        }
+    }
+    var sub: String {
+        if level >= 0.995 { return L("Batería llena") }
+        guard let m = minutes, m > 0 else { return "" }
+        let time = m >= 60 ? "\(m / 60) h \(m % 60) min" : "\(m) min"
+        return L("\(time) para llenarse")
+    }
+
+    func play(style: String, level: Double, minutes: Int? = nil, watts: Int? = nil, sound: Bool = false) {
+        self.style = style; self.level = min(1, max(0, level)); self.minutes = minutes; self.watts = watts
+        turn += 1; let mine = turn
+        started = Date(); on = true
+        // El sonido cae con el golpe, no al empezar.
+        if sound {
+            let cue: (Sound, Double) = style == "liquido" ? (.eat, 0.55) : style == "aurora" ? (.done, 0.45) : (.zap, 0.9)
+            DispatchQueue.main.asyncAfter(deadline: .now() + cue.1) { [self] in if turn == mine, on { MainActor.assumeIsolated { Sound.play(cue.0) } } }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.length(style)) { [self] in if turn == mine { on = false } }
+    }
+}
+
+private func ramp(_ t: Double, _ a: Double, _ b: Double) -> Double { min(1, max(0, (t - a) / (b - a))) }
+private func outCubic(_ x: Double) -> Double { 1 - pow(1 - x, 3) }
+private func inOut(_ x: Double) -> Double { x < 0.5 ? 4 * x * x * x : 1 - pow(-2 * x + 2, 3) / 2 }
+private func outBack(_ x: Double) -> Double { let c = 1.70158; return 1 + (c + 1) * pow(x - 1, 3) + c * pow(x - 1, 2) }
+/// Un número fijo entre 0 y 1 para cada par: así las chispas no cambian de sitio entre fotogramas.
+private func rnd(_ i: Int, _ k: Int) -> Double { let x = sin(Double(i) * 127.1 + Double(k) * 311.7) * 43758.5453; return x - floor(x) }
+
+struct ChargeArt {
+    var t = 0.0                 // segundos desde que empezó
+    var wall = 0.0              // el reloj, para que Nox respire
+    var style: String
+    var level: Double
+    var label: String, sub: String
+    var watts: String?
+    var nh: CGFloat             // alto del notch
+    var radius: CGFloat
+    var skin: Skin, outfit: String, stage: Stage, emblem: String?
+
+    static let green = hex(0x30E57E), mint = hex(0xB6FFD6), deep = hex(0x0A9A52), ink = hex(0x04361E)
+    private var len: Double { Charge.length(style) }
+
+    func draw(_ g0: GraphicsContext, _ s: CGSize) {
+        var g = g0
+        g.opacity = ramp(t, 0.1, 0.36) * (1 - ramp(t, len - 0.34, len - 0.06))
+        g.drawLayer { layer in
+            switch style {
+            case "aurora": aurora(layer, s)
+            case "liquido": liquido(layer, s)
+            default: rayo(layer, s)
+            }
+        }
+    }
+
+    // MARK: Piezas
+
+    private func nox(_ g: GraphicsContext, center: CGPoint, height: CGFloat, mood: Mood, look: CGSize = .zero, scale: Double = 1, angle: Double = 0, flash: Double = 0) {
+        let w = height * 134 / 110
+        var c = g
+        c.translateBy(x: center.x, y: center.y); c.rotate(by: .degrees(angle)); c.scaleBy(x: CGFloat(scale), y: CGFloat(scale)); c.translateBy(x: -w / 2, y: -height / 2)
+        let art = NoxArt(t: wall, mood: mood, look: look, skin: skin, outfit: outfit, stage: stage, emblem: emblem, badge: false), box = CGSize(width: w, height: height)
+        guard flash > 0.01 else { art.draw(c, box); return }
+        // El fogonazo solo tiñe la silueta, no el fondo.
+        c.drawLayer { l in
+            art.draw(l, box)
+            var over = l; over.blendMode = .sourceAtop
+            over.fill(Path(CGRect(x: -w, y: -height, width: w * 3, height: height * 3)), with: .color(.white.opacity(flash)))
+        }
+    }
+    @discardableResult
+    private func text(_ g: GraphicsContext, _ s: String, _ size: CGFloat, _ weight: Font.Weight, _ color: Color, at p: CGPoint, anchor: UnitPoint = .leading) -> CGSize {
+        let r = g.resolve(Text(verbatim: s).font(.system(size: size, weight: weight, design: .rounded).monospacedDigit()).foregroundColor(color))
+        g.draw(r, at: p, anchor: anchor)
+        return r.measure(in: CGSize(width: 600, height: 200))
+    }
+    private func boltIcon(_ g: GraphicsContext, at p: CGPoint, height: CGFloat, color: Color) {
+        let k = height / 16
+        let pts: [(CGFloat, CGFloat)] = [(6.2, 0), (0, 9.2), (4.3, 9.2), (3.2, 16), (10, 6.2), (5.6, 6.2)]
+        var path = Path()
+        for (i, q) in pts.enumerated() {
+            let pt = CGPoint(x: p.x + (q.0 - 5) * k, y: p.y + (q.1 - 8) * k)
+            if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+        }
+        path.closeSubpath()
+        g.fill(path, with: .color(color))
+    }
+    private func zigzag(_ a: CGPoint, _ b: CGPoint, seed: Int, kinks: Int, spread: CGFloat) -> Path {
+        var p = Path(); p.move(to: a)
+        let dx = b.x - a.x, dy = b.y - a.y, len = max(1, hypot(dx, dy)), nx = -dy / len, ny = dx / len
+        for i in 1..<kinks {
+            let f = CGFloat(i) / CGFloat(kinks), off = CGFloat(rnd(seed, i) - 0.5) * 2 * spread
+            p.addLine(to: CGPoint(x: a.x + dx * f + nx * off, y: a.y + dy * f + ny * off))
+        }
+        p.addLine(to: b)
+        return p
+    }
+    /// El borde de la isla, de arriba a la izquierda a arriba a la derecha, sin el lado que toca el filo de la pantalla.
+    private func edge(_ s: CGSize) -> Path {
+        let b = min(radius, s.height / 2)
+        var p = Path()
+        p.move(to: CGPoint(x: 0, y: 0)); p.addLine(to: CGPoint(x: 0, y: s.height - b))
+        p.addQuadCurve(to: CGPoint(x: b, y: s.height), control: CGPoint(x: 0, y: s.height))
+        p.addLine(to: CGPoint(x: s.width - b, y: s.height))
+        p.addQuadCurve(to: CGPoint(x: s.width, y: s.height - b), control: CGPoint(x: s.width, y: s.height))
+        p.addLine(to: CGPoint(x: s.width, y: 0))
+        return p
+    }
+    private func round(_ c: CGPoint, _ r: CGFloat) -> Path { Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)) }
+
+    // MARK: Rayo
+
+    private static let hit = 1.0     // el instante en que cae
+    private func rayo(_ g: GraphicsContext, _ s: CGSize) {
+        let after = t - Self.hit
+        let mid = nh + (s.height - nh) / 2
+        let c = CGPoint(x: 68, y: mid + 2)
+        let x0: CGFloat = 136, x1 = s.width - 26
+        let value = level * outCubic(ramp(after, 0.12, 1.5))
+        let shake = after >= 0 ? exp(-after * 4.6) : 0
+
+        if after > 0 {
+            let aura = min(1, after * 2.2) * (0.8 + 0.2 * sin(t * 3.1))
+            g.fill(round(c, 72), with: .radialGradient(Gradient(colors: [Self.green.opacity(0.36 * aura), Self.green.opacity(0)]), center: c, startRadius: 6, endRadius: 70))
+        }
+        for k in 0..<2 {
+            let a = ramp(after, Double(k) * 0.13, Double(k) * 0.13 + 0.72)
+            if a > 0, a < 1 {
+                let r = 24 + 170 * CGFloat(outCubic(a))
+                g.stroke(round(c, r), with: .color(Self.mint.opacity((1 - a) * 0.5)), lineWidth: CGFloat(2.4 * (1 - a) + 0.5))
+            }
+        }
+
+        let mood: Mood = after < 0 ? (t > 0.7 ? .alert : .idle) : after < 0.85 ? .dizzy : .happy
+        let grow = outBack(ramp(t, 0.3, 0.66)) * (1 + 0.12 * shake * sin(after * 38))
+        let at = CGPoint(x: c.x + CGFloat(sin(t * 97) * 3.2 * shake), y: c.y + CGFloat(cos(t * 83) * 2.2 * shake))
+        nox(g, center: at, height: 62, mood: mood, look: after < 0 ? CGSize(width: 1, height: -0.2) : .zero, scale: grow, angle: sin(t * 61) * 5 * shake,
+            flash: after >= 0 ? 0.9 * exp(-after * 6.5) * (0.55 + 0.45 * abs(sin(after * 42))) : 0)
+
+        // El rayo: entra por la derecha y cruza la isla hasta él.
+        let strike = ramp(t, Self.hit - 0.14, Self.hit - 0.02), fade = 1 - ramp(t, Self.hit + 0.05, Self.hit + 0.3)
+        if strike > 0, fade > 0 {
+            let seed = Int(t * 26)
+            let a = CGPoint(x: s.width + 4, y: nh + 16), b = CGPoint(x: c.x + 24, y: c.y - 6)
+            let whole = zigzag(a, b, seed: seed, kinks: 9, spread: 12)
+            let main = whole.trimmedPath(from: 0, to: strike)
+            let line = StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round)
+            var halo = g; halo.addFilter(.blur(radius: 7)); halo.blendMode = .plusLighter
+            halo.stroke(main, with: .color(Self.green.opacity(0.9 * fade)), style: line)
+            var core = g; core.blendMode = .plusLighter
+            core.stroke(main, with: .color(Self.mint.opacity(fade)), style: StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round))
+            core.stroke(main, with: .color(.white.opacity(fade)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
+            if strike > 0.5 {
+                for k in 0..<2 {
+                    let f = CGFloat(0.28 + 0.3 * Double(k))
+                    let from = CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f)
+                    let to = CGPoint(x: from.x - 46, y: from.y + (k == 0 ? 26 : -18))
+                    core.stroke(zigzag(from, to, seed: seed + 9 + k, kinks: 4, spread: 5), with: .color(Self.mint.opacity(0.8 * fade)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
+                }
+            }
+        }
+        // Calambres alrededor de Nox y chispas que saltan.
+        if after > 0, shake > 0.05 {
+            var arc = g; arc.blendMode = .plusLighter
+            let seed = Int(t * 24)
+            for k in 0..<4 {
+                let a0 = rnd(seed, k * 7 + 1) * 2 * Double.pi, a1 = a0 + 0.7 + rnd(seed, k * 7 + 2) * 0.9
+                let r0 = 31 + rnd(seed, k * 7 + 3) * 11, r1 = 31 + rnd(seed, k * 7 + 4) * 13
+                let p = CGPoint(x: c.x + CGFloat(cos(a0) * r0), y: c.y + CGFloat(sin(a0) * r0 * 0.9))
+                let q = CGPoint(x: c.x + CGFloat(cos(a1) * r1), y: c.y + CGFloat(sin(a1) * r1 * 0.9))
+                arc.stroke(zigzag(p, q, seed: seed + k * 13, kinks: 5, spread: 6), with: .color(Self.mint.opacity(shake * 0.95)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+            }
+        }
+        if after > 0, after < 1.1 {
+            var sp = g; sp.blendMode = .plusLighter
+            for i in 0..<26 {
+                let life = 0.45 + 0.55 * rnd(i, 3)
+                if after >= life { continue }
+                let ang = rnd(i, 1) * 2 * Double.pi, speed = 70 + 190 * rnd(i, 2)
+                let vx = cos(ang) * speed, vy = sin(ang) * speed - 40
+                let x = Double(c.x) + vx * after * (1 - 0.35 * after), y = Double(c.y) + vy * after + 150 * after * after
+                let k = 1 - after / life
+                var p = Path()
+                p.move(to: CGPoint(x: x - vx * 0.045, y: y - (vy + 300 * after) * 0.045)); p.addLine(to: CGPoint(x: x, y: y))
+                sp.stroke(p, with: .color((i % 3 == 0 ? Color.white : Self.mint).opacity(k)), style: StrokeStyle(lineWidth: CGFloat(1.2 + 1.2 * k), lineCap: .round))
+            }
+        }
+        if after >= 0 { g.fill(Path(CGRect(origin: .zero, size: s)), with: .color(.white.opacity(0.4 * exp(-after * 10)))) }
+
+        // Los datos.
+        let a1 = ramp(after, 0.12, 0.42), slide = CGFloat(1 - outCubic(a1)) * 12
+        var tx = g; tx.opacity = a1
+        boltIcon(tx, at: CGPoint(x: x0 + 5 + slide, y: nh + 18), height: 12, color: Self.green)
+        text(tx, label, 12.5, .semibold, .white.opacity(0.68), at: CGPoint(x: x0 + 15 + slide, y: nh + 18))
+        var late = g; late.opacity = ramp(after, 0.35, 0.7)
+        if !sub.isEmpty { text(late, sub, 11.5, .medium, .white.opacity(0.46), at: CGPoint(x: x1, y: nh + 18), anchor: .trailing) }
+        if let watts { text(late, watts, 12.5, .semibold, .white.opacity(0.5), at: CGPoint(x: x1, y: nh + 50), anchor: .trailing) }
+        let landed = ramp(after, 1.5, 1.85), pop = 1 + 0.07 * sin(landed * Double.pi)
+        var num = tx
+        num.translateBy(x: x0 + slide, y: nh + 47); num.scaleBy(x: CGFloat(pop), y: CGFloat(pop))
+        let w = text(num, "\(Int((value * 100).rounded()))", 40, .heavy, .white, at: .zero).width
+        text(num, "%", 19, .bold, Self.green, at: CGPoint(x: w + 3, y: 5))
+
+        let bar = CGRect(x: x0, y: nh + 73, width: x1 - x0, height: 5)
+        tx.fill(Path(roundedRect: bar, cornerRadius: 2.5), with: .color(.white.opacity(0.12)))
+        let full = CGRect(x: bar.minX, y: bar.minY, width: max(5, bar.width * CGFloat(value)), height: bar.height)
+        if value > 0.001 {
+            let shape = Path(roundedRect: full, cornerRadius: 2.5)
+            tx.fill(shape, with: .linearGradient(Gradient(colors: [Self.deep, Self.green, Self.mint]), startPoint: CGPoint(x: bar.minX, y: 0), endPoint: CGPoint(x: full.maxX, y: 0)))
+            var shine = tx; shine.clip(to: shape)
+            let sx = bar.minX - 50 + CGFloat((t * 0.75).truncatingRemainder(dividingBy: 1)) * (bar.width + 100)
+            shine.fill(Path(CGRect(x: sx, y: bar.minY, width: 46, height: bar.height)), with: .linearGradient(Gradient(colors: [.white.opacity(0), .white.opacity(0.75), .white.opacity(0)]), startPoint: CGPoint(x: sx, y: 0), endPoint: CGPoint(x: sx + 46, y: 0)))
+            let head = CGPoint(x: full.maxX, y: bar.midY)
+            tx.fill(round(head, 11), with: .radialGradient(Gradient(colors: [Self.mint.opacity(0.75), Self.green.opacity(0)]), center: head, startRadius: 0, endRadius: 11))
+        }
+    }
+
+    // MARK: Líquido
+
+    private func liquido(_ g: GraphicsContext, _ s: CGSize) {
+        let r = ramp(t, 0.5, 2.0)
+        let rise = outCubic(r) + 0.05 * sin(r * Double.pi)
+        let top = s.height - CGFloat(level * rise) * 70          // la superficie en calma
+        let amp = r <= 0 ? 0 : 1.6 + 4.4 * (1 - ramp(t, 0.5, 3.0))
+        let now = t
+        func surface(_ x: CGFloat, _ way: Double, _ k: Double) -> CGFloat {
+            let a = sin(Double(x) / 46 * k + now * 3.0 * way), b = 0.45 * sin(Double(x) / 21 * k - now * 4.1 * way + 1.3)
+            return top + CGFloat(amp * (a + b))
+        }
+        func water(_ way: Double, _ k: Double, lift: CGFloat, closed: Bool) -> Path {
+            var p = Path(), x: CGFloat = -2
+            p.move(to: CGPoint(x: x, y: surface(x, way, k) + lift))
+            while x <= s.width + 2 { x += 3; p.addLine(to: CGPoint(x: x, y: surface(x, way, k) + lift)) }
+            if closed { p.addLine(to: CGPoint(x: s.width + 2, y: s.height + 2)); p.addLine(to: CGPoint(x: -2, y: s.height + 2)); p.closeSubpath() }
+            return p
+        }
+        let wet = level * rise > 0.004
+        let front = water(1, 1, lift: 0, closed: true)
+        let x1 = s.width - 26
+        let count = "\(Int((level * 100 * outCubic(r)).rounded()))"
+        let head = watts.map { "\(label) · \($0)" } ?? label
+        func words(_ c: GraphicsContext, _ main: Color, _ soft: Color, _ accent: Color) {
+            var d = c; d.opacity = ramp(now, 0.42, 0.8)
+            text(d, head, 12.5, .semibold, soft, at: CGPoint(x: x1, y: nh + 17), anchor: .trailing)
+            let pw = text(d, "%", 21, .bold, accent, at: CGPoint(x: x1, y: nh + 53), anchor: .trailing).width
+            text(d, count, 42, .heavy, main, at: CGPoint(x: x1 - pw - 2, y: nh + 49), anchor: .trailing)
+            if !sub.isEmpty { text(d, sub, 11.5, .medium, soft, at: CGPoint(x: x1, y: nh + 82), anchor: .trailing) }
+        }
+
+        if wet { g.fill(water(-0.8, 0.83, lift: -3.5, closed: true), with: .color(Self.deep.opacity(0.92))) }
+
+        // Nox flota: sube con el nivel y se mece con la ola.
+        let nx: CGFloat = 72, float = surface(nx, 1, 1)
+        let slope = Double(surface(nx + 9, 1, 1) - surface(nx - 9, 1, 1)) / 18
+        let mood: Mood = t < 0.56 ? .idle : r < 0.92 ? .alert : .happy
+        nox(g, center: CGPoint(x: nx, y: min(float - 14, s.height - 26)), height: 50, mood: mood, scale: outBack(ramp(t, 0.26, 0.6)), angle: wet ? atan(slope) * 180 / Double.pi * 0.8 : 0)
+
+        var above = g
+        if wet { above.clip(to: front, options: .inverse) }
+        words(above, .white, .white.opacity(0.6), Self.green)
+        guard wet else { return }
+
+        g.fill(front, with: .linearGradient(Gradient(colors: [Self.green.opacity(0.86), Self.deep.opacity(0.92)]), startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: s.height)))
+        var inside = g; inside.clip(to: front)
+        for i in 0..<14 {
+            let period = 1.5 + 1.4 * rnd(i, 1), phase = (t / period + rnd(i, 2)).truncatingRemainder(dividingBy: 1)
+            let x = CGFloat(rnd(i, 3)) * s.width + CGFloat(sin(t * 2.2 + Double(i))) * 3
+            let y = s.height + 4 - CGFloat(phase) * (s.height - top + 10)
+            inside.stroke(round(CGPoint(x: x, y: y), 1.1 + 2.3 * CGFloat(rnd(i, 4))), with: .color(.white.opacity(0.4 * (1 - phase * 0.5))), lineWidth: 0.9)
+        }
+        g.stroke(water(1, 1, lift: 0.6, closed: false), with: .color(.white.opacity(0.55)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
+        // Rayitos que se escapan de la superficie: no es agua, es energía.
+        for i in 0..<3 {
+            let phase = (t / 1.25 + Double(i) / 3).truncatingRemainder(dividingBy: 1)
+            let x = 150 + CGFloat(i) * 42 + CGFloat(sin(t * 1.7 + Double(i) * 2)) * 4
+            let y = surface(x, 1, 1) - 6 - CGFloat(phase) * 24
+            boltIcon(g, at: CGPoint(x: x, y: y), height: 9, color: Self.mint.opacity(sin(phase * Double.pi) * 0.85 * ramp(r, 0.3, 0.6)))
+        }
+        words(inside, Self.ink, Self.ink.opacity(0.78), Self.ink)
+    }
+
+    // MARK: Aurora
+
+    /// La luz que recorre el borde. Se pinta dos veces: fina por dentro y difuminada por fuera.
+    private func halo(_ g: GraphicsContext, _ path: Path, width: CGFloat, dim: Bool) {
+        let head = inOut(ramp(t, 0.42, 1.6)), lit = min(head, max(0.02, level))
+        let line = StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round)
+        if dim { g.stroke(path, with: .color(.white.opacity(0.1)), style: line) }
+        g.stroke(path.trimmedPath(from: 0, to: lit), with: .color(Self.green.opacity(0.92)), style: line)
+        let tail = 1 - ramp(t, 1.6, 1.9)
+        if head > 0, tail > 0 {
+            for k in 0..<12 {
+                let b = head - 0.028 * Double(k), a = max(0, b - 0.028)
+                if b <= 0 { break }
+                let alpha = pow(1 - Double(k) / 12, 2) * tail
+                g.stroke(path.trimmedPath(from: a, to: b), with: .color(Self.mint.opacity(alpha)), style: StrokeStyle(lineWidth: width * 1.5, lineCap: .butt))
+            }
+            if head > 0.012, let p = path.trimmedPath(from: 0, to: head).currentPoint { g.fill(round(p, min(7, width * 1.1)), with: .color((dim ? Color.white : Self.mint).opacity(tail))) }
+        }
+        // Después, un brillo suave sigue paseándose por lo que ya está encendido.
+        if t > 1.85 {
+            let pos = ((t - 1.85) / 1.25).truncatingRemainder(dividingBy: 1), at = pos * lit
+            g.stroke(path.trimmedPath(from: max(0, at - 0.07), to: at), with: .color(Self.mint.opacity(sin(pos * Double.pi) * 0.9)), style: line)
+        }
+    }
+    private func aurora(_ g: GraphicsContext, _ s: CGSize) {
+        let mid = s.height / 2 + 1, h = min(30, nh - 2)
+        nox(g, center: CGPoint(x: 15 + h * 0.61, y: mid), height: h, mood: t > 1.45 ? .happy : .idle, scale: outBack(ramp(t, 0.24, 0.6)))
+        boltIcon(g, at: CGPoint(x: 15 + h * 1.22 + 9, y: mid), height: 12, color: Self.green.opacity(ramp(t, 0.5, 0.8) * (0.75 + 0.25 * sin(t * 6))))
+
+        let value = level * outCubic(ramp(t, 0.55, 1.75))
+        var d = g; d.opacity = ramp(t, 0.45, 0.8)
+        let box = CGRect(x: s.width - 16 - 24, y: mid - 5.5, width: 22, height: 11)
+        d.stroke(Path(roundedRect: box, cornerRadius: 3.2), with: .color(.white.opacity(0.5)), lineWidth: 1)
+        d.fill(Path(roundedRect: CGRect(x: box.maxX + 1.5, y: mid - 2, width: 1.6, height: 4), cornerRadius: 0.8), with: .color(.white.opacity(0.5)))
+        d.fill(Path(roundedRect: CGRect(x: box.minX + 1.8, y: box.minY + 1.8, width: max(2, (box.width - 3.6) * CGFloat(value)), height: box.height - 3.6), cornerRadius: 1.6), with: .color(Self.green))
+        text(d, "\(Int((value * 100).rounded())) %", 13.5, .semibold, Self.mint, at: CGPoint(x: box.minX - 7, y: mid), anchor: .trailing)
+        halo(g, edge(s), width: 3, dim: true)
+    }
+
+    // MARK: La luz que se derrama fuera de la isla
+
+    func glow(_ g0: GraphicsContext, _ full: CGSize, island s: CGSize) {
+        let gone = ramp(t, 0.3, 0.5) * (1 - ramp(t, len - 0.5, len - 0.12))
+        guard gone > 0 else { return }
+        var g = g0
+        g.translateBy(x: (full.width - s.width) / 2, y: 0); g.opacity = gone
+        let path = edge(s)
+        if style == "aurora" {
+            var wide = g; wide.addFilter(.blur(radius: 15))
+            halo(wide, path, width: 14, dim: false)
+            var near = g; near.addFilter(.blur(radius: 4.5))
+            halo(near, path, width: 5, dim: false)
+            return
+        }
+        var power = 0.0
+        if style == "liquido" { let r = ramp(t, 0.5, 2.0); power = 0.62 * outCubic(r) * (0.9 + 0.1 * sin(t * 2.4)) }
+        else { let after = t - Self.hit; power = after < 0 ? 0 : min(1, 1.0 * exp(-after * 3.2) + 0.46 * ramp(after, 0.1, 1.5)) }
+        guard power > 0 else { return }
+        let below = path.trimmedPath(from: 0.1, to: 0.9)
+        var wide = g; wide.addFilter(.blur(radius: 18))
+        wide.stroke(below, with: .color(Self.green.opacity(0.8 * power)), style: StrokeStyle(lineWidth: 16, lineCap: .round, lineJoin: .round))
+        var near = g; near.addFilter(.blur(radius: 5))
+        near.stroke(below, with: .color(Self.mint.opacity(0.7 * power)), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+    }
+}
+
+extension Charge {
+    @MainActor var art: ChargeArt {
+        let app = NoxApp.shared
+        return ChargeArt(style: style, level: level, label: L("Cargando"), sub: sub, watts: watts.map { "\($0) W" }, nh: app.notch.height, radius: radius,
+                         skin: .find(app.save.skin), outfit: app.save.outfit, stage: app.save.stage, emblem: app.save.emblem)
+    }
+}
+
+struct ChargeView: View {
+    @ObservedObject var app = NoxApp.shared
+    @ObservedObject var charge = Charge.shared
+    var body: some View {
+        let base = charge.art, began = charge.started
+        TimelineView(.animation) { time in
+            Canvas { g, size in
+                var art = base
+                art.t = time.date.timeIntervalSince(began); art.wall = time.date.timeIntervalSinceReferenceDate
+                art.draw(g, size)
+            }
+        }
+        .contentShape(Rectangle()).tap { charge.on = false; app.show(app.tab) }
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(base.label), \(Int(charge.level * 100)) %")
+    }
+}
+
+/// Va detrás de la isla y ocupa toda la ventana: lo que asoma por fuera es el resplandor.
+struct ChargeGlow: View {
+    @ObservedObject var app = NoxApp.shared
+    @ObservedObject var charge = Charge.shared
+    var body: some View {
+        if charge.on, Island.shared.stage == .charge {
+            let base = charge.art, began = charge.started, island = charge.size(app.notch)
+            TimelineView(.animation) { time in
+                Canvas { g, size in
+                    var art = base
+                    art.t = time.date.timeIntervalSince(began)
+                    art.glow(g, size, island: island)
+                }
+            }
+            .allowsHitTesting(false).accessibilityHidden(true)
+        }
+    }
+}
+
+// MARK: Muestra grabada (--chargefilm). Solo para desarrollo.
+
+/// Un escritorio de mentira con su barra de menús y su notch, ampliado para que se vea bien.
+struct ChargeStage: View {
+    static let size = CGSize(width: 1080, height: 500)
+    @ObservedObject var c = TourCaption.shared
+    @ObservedObject var app = NoxApp.shared
+    var body: some View {
+        let n = app.notch
+        ZStack(alignment: .top) {
+            LinearGradient(colors: [hex(0x1B2444), hex(0x4A3F7A), hex(0x94608F)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            ZStack(alignment: .top) {
+                HStack(spacing: 16) {
+                    Image(systemName: "apple.logo").font(.system(size: 14))
+                    Text(verbatim: "Finder").fontWeight(.semibold); Text(verbatim: "File"); Text(verbatim: "Edit"); Text(verbatim: "View")
+                    Spacer()
+                    Image(systemName: "wifi"); Image(systemName: "battery.75percent"); Text(verbatim: "9:41")
+                }
+                .font(.system(size: 13)).foregroundStyle(.white.opacity(0.9)).padding(.horizontal, 18)
+                .frame(height: n.height).background(Color.black.opacity(0.18))
+                NotchShape(radius: 9, ear: 0).fill(.black).frame(width: n.width + NotchShape.ear * 2, height: n.height)
+                IslandView().frame(width: Island.panelSize.width, height: Island.panelSize.height)
+            }
+            .frame(width: Island.panelSize.width, height: 300, alignment: .top).scaleEffect(1.5, anchor: .top)
+            VStack(spacing: 5) {
+                Text(c.title).font(.system(size: 24, weight: .semibold, design: .rounded)).foregroundStyle(.white)
+                Text(c.text).font(.system(size: 15, weight: .medium)).foregroundStyle(.white.opacity(0.72))
+            }
+            .id(c.title).transition(.opacity)
+            .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 26)
+        }
+        .frame(width: Self.size.width, height: Self.size.height).animation(.easeInOut(duration: 0.3), value: c.title)
+    }
+}
+
+extension Dev {
+    static func chargefilm(_ path: String) {
+        let env = ProcessInfo.processInfo.environment
+        guard env["NOX_HOME"] != nil else { print("Falta NOX_HOME"); exit(2) }
+        demoData = true
+        let app = NoxApp.shared, cap = TourCaption.shared, charge = Charge.shared
+        Island.shared.fullScreenOverride = false; Island.shared.place()
+        app.save.sound = false; app.save.hideIdle = true; app.save.skin = "coral"; app.save.outfit = "none"; app.tab = .home; app.open = false
+        let scr = NSScreen.main?.frame ?? .zero
+        var origin = CGPoint(x: scr.maxX - 3, y: scr.minY + 60)
+        if let p = env["NOX_TOUR_POS"]?.split(separator: ",").compactMap({ Double($0) }), p.count == 2 { origin = CGPoint(x: p[0], y: p[1]) }
+        let host = NSHostingView(rootView: ChargeStage())
+        let w = NSWindow(contentRect: CGRect(origin: origin, size: ChargeStage.size), styleMask: .borderless, backing: .buffered, defer: false)
+        w.isOpaque = true; w.hasShadow = false; w.level = .floating; w.ignoresMouseEvents = true; w.contentView = host; w.orderFrontRegardless()
+        let only = env["NOX_CHARGE"], level = Double(env["NOX_CHARGE_LEVEL"] ?? "") ?? 0.74
+        let all = [("rayo", "1 · Rayo", "Un rayo cruza la isla y le da de lleno a Nox"), ("liquido", "2 · Energía líquida", "La isla se llena hasta tu batería y Nox flota encima"),
+                   ("aurora", "3 · Aurora", "Discreta: una luz recorre el borde del notch")]
+        Task { @MainActor in
+            @MainActor func wait(_ s: Double) async { try? await Task.sleep(for: .milliseconds(Int(s * 1000))) }
+            Island.shared.warm(); await wait(0.9)
+            guard let reel = Reel(window: UInt32(w.windowNumber), to: URL(fileURLWithPath: path), fps: 60) else { print("sin captura"); exit(2) }
+            var marks: [String] = []
+            reel.start()
+            for (style, title, text) in all where only == nil || only == style {
+                cap.title = title; cap.text = text; await wait(0.9)
+                marks.append("\(style)\t\(String(format: "%.2f", reel.now))")
+                charge.play(style: style, level: level, minutes: 72, watts: 67); await wait(Charge.length(style) + 1.1)
+            }
+            try? marks.joined(separator: "\n").write(toFile: path + ".txt", atomically: true, encoding: .utf8)
+            reel.stop()
+            print("fotogramas: \(reel.frames)"); exit(0)
+        }
+    }
+}

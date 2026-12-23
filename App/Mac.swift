@@ -18,17 +18,39 @@ final class MacInfo: ObservableObject {
     private var diskChecked = Date.distantPast
     private var before: (used: Double, total: Double)?
 
-    func refresh() {
-        idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
-        if let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(), let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] {
-            for s in list {
-                guard let d = IOPSGetPowerSourceDescription(info, s)?.takeUnretainedValue() as? [String: Any], d[kIOPSTypeKey] as? String == kIOPSInternalBatteryType,
-                      let c = d[kIOPSCurrentCapacityKey] as? Int, let m = d[kIOPSMaxCapacityKey] as? Int, m > 0 else { continue }
-                let plugged = d[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue
-                if hasBattery, plugged, !charging { NoxApp.shared.feel(.eat, 3); Sound.play(.eat) }
-                battery = Double(c) / Double(m); charging = plugged; hasBattery = true
+    /// Batería y cargador. Se mira cada pocos segundos y, además, en el instante en que cambia la corriente.
+    func power() {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(), let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return }
+        for s in list {
+            guard let d = IOPSGetPowerSourceDescription(info, s)?.takeUnretainedValue() as? [String: Any], d[kIOPSTypeKey] as? String == kIOPSInternalBatteryType,
+                  let c = d[kIOPSCurrentCapacityKey] as? Int, let m = d[kIOPSMaxCapacityKey] as? Int, m > 0 else { continue }
+            let ac = d[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue, just = hasBattery && ac && !charging
+            battery = Double(c) / Double(m); charging = ac; hasBattery = true
+            if just {
+                let watts = (IOPSCopyExternalPowerAdapterDetails()?.takeRetainedValue() as? [String: Any])?[kIOPSPowerAdapterWattsKey] as? Int
+                plugged(minutes: d[kIOPSTimeToFullChargeKey] as? Int, watts: watts)
             }
         }
+    }
+    /// Acabas de enchufarlo. Si hay algo delante, o prefieres menos movimiento, solo el gesto de siempre.
+    func plugged(minutes: Int?, watts: Int?) {
+        let app = NoxApp.shared, style = app.save.plug
+        let busy = app.open || app.toast != nil || Dictation.shared.floating || Ear.shared.awake || Island.shared.overFullScreen
+        guard style != "none", !Ease.calm, !busy else { app.feel(.eat, 3); Sound.play(.eat); return }
+        Charge.shared.play(style: style, level: battery, minutes: minutes, watts: watts, sound: true)
+        app.feel(.happy, Charge.length(style) + 3)
+    }
+    private var watching = false
+    /// Para enterarse al momento de que lo enchufas, sin esperar a la siguiente pasada.
+    func watch() {
+        guard !watching, let src = IOPSNotificationCreateRunLoopSource({ _ in DispatchQueue.main.async { MainActor.assumeIsolated { MacInfo.shared.power() } } }, nil)?.takeRetainedValue() else { return }
+        watching = true
+        CFRunLoopAddSource(CFRunLoopGetMain(), src, .defaultMode)
+    }
+
+    func refresh() {
+        idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+        power()
         var load = host_cpu_load_info(), n = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.size / MemoryLayout<integer_t>.size)
         let host = mach_host_self()
         defer { mach_port_deallocate(mach_task_self_, host) }
