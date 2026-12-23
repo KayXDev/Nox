@@ -57,7 +57,7 @@ struct SettingsView: View {
         let w = plain(words)
         return plain(query).split(separator: " ").allSatisfy { w.contains($0) }
     }
-    static let words = ["nox nombre sonidos esconderse cursor trackpad iniciar sesión descanso general dock idioma language english bienvenida welcome ayuda", "permisos micrófono accesibilidad grabación pantalla calendario terminal mail privacidad automatización", "carpeta datos copias"]
+    static let words = ["nox nombre sonidos esconderse notch pantalla monitor pestaña barra cursor trackpad iniciar sesión descanso general dock idioma language english bienvenida welcome ayuda", "permisos micrófono accesibilidad grabación pantalla calendario terminal mail privacidad automatización", "carpeta datos copias"]
     private func hit(_ words: String) -> Bool { Self.hit(words, m.query) }
     var body: some View {
         VStack(spacing: 0) {
@@ -70,7 +70,14 @@ struct SettingsView: View {
             if hit(Self.words[0]) { Section("Nox") {
                 TextField("Nombre", text: $app.save.name)
                 Toggle("Sonidos", isOn: $app.save.sound)
-                Toggle("Esconderse cuando no pasa nada", isOn: $app.save.hideIdle)
+                if app.hasNotch { Toggle("Esconderse cuando no pasa nada", isOn: $app.save.hideIdle) }
+                else { Picker("Sin notch, cuando no pasa nada", selection: $app.save.flat) { ForEach(Flat.all, id: \.id) { Text(L($0.hint)).tag($0.id) } } }
+                if Island.screens.count > 1 || !app.save.screen.isEmpty {
+                    Picker("Pantalla", selection: Binding(get: { app.save.screen }, set: { app.save.screen = $0; Island.shared.place() })) {
+                        Text("Automática").tag(""); ForEach(Island.screens, id: \.self) { Text(verbatim: $0).tag($0) }
+                        if !app.save.screen.isEmpty, !Island.screens.contains(app.save.screen) { Text(verbatim: app.save.screen).tag(app.save.screen) }
+                    }
+                }
                 Toggle("Abrir al pasar el cursor", isOn: $app.save.openOnHover)
                 Toggle("Toque en el trackpad al asomar", isOn: $app.save.haptics)
                 Toggle("Abrir al iniciar sesión", isOn: Binding(get: { m.login }, set: { m.setLogin($0) }))

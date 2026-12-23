@@ -21,7 +21,7 @@
 
 ## Overview
 
-Nox hides behind the notch while nothing is happening. Move the pointer up and it peeks out; click and it opens into a small panel with your agents, your chat with Claude, your calendar, your music and more. Move away and it closes by itself.
+Nox hides behind the notch while nothing is happening. Move the pointer up and it peeks out; click and it opens into a small panel with your agents, your chat with Claude, your calendar, your music and more. Move away and it closes by itself. On a Mac without a notch it sits in the middle of the menu bar instead.
 
 It is a native Swift app with no dependencies, no account and no server of its own. The interface is available in English and Spanish, and the built-in commands understand both.
 
@@ -43,6 +43,7 @@ It is a native Swift app with no dependencies, no account and no server of its o
 | **Mail and GitHub** | Summaries of your Apple Mail inbox, reply drafts, and your own rules to mark messages as read or flag them, with undo. Your pull requests and review requests. Nox never sends, moves or deletes mail. |
 | **Telegram** | Get a message from your own bot when an agent finishes, fails or is waiting for you. Notifications only: permissions are still approved on the Mac. |
 | **Files** | Drop files on the notch to keep them at hand, ask about them or send them to the Trash, and tidy your Downloads folder, with undo. |
+| **Any Mac, notch or not** | On a screen without a notch (an iMac, a Mac mini, an older MacBook, an external display) Nox sits in the middle of the menu bar as a small tab, the whole bar, or nothing until you move the pointer up. It notices by itself; with several screens you choose which one it lives on. |
 | **Full-screen friendly** | Over a full-screen app or game, opening Nox and pressing its buttons does not take the keyboard away from it. |
 | **Updates** | Nox tells you when there is a new version and installs it with one click. |
 | **A pet, too** | Nox levels up, eats, hunts fireflies and brings things back. Dress it with 16 colors and 28 accessories, up to seven at a time. |
@@ -83,12 +84,18 @@ brew install --cask kayxdev/nox/nox
 
 From then on Nox checks GitHub for new versions and offers to install them; you can turn that off in Settings.
 
-**Requirements:** a Mac with Apple silicon and macOS 26 or later.
+**Requirements:** a Mac with Apple silicon and macOS 26 or later, with or without a notch.
 
-The first time you open it, Nox introduces itself in four short steps: how it works, connecting your agents, which permissions it uses and what for, and its two shortcuts. You can skip it, and see it again from Settings.
+The first time you open it, Nox introduces itself in five short steps: how it works, where it lives on your screen, connecting your agents, which permissions it uses and what for, and its two shortcuts. You can skip it, and see it again from Settings.
 
 <div align="center">
-<img src="Assets/welcome.png" width="820" alt="The four welcome steps inside the notch: Nox says hello and explains how to open it, a list of the agents found on the Mac with a Connect button each, the optional permissions and what each one is for, and the two global shortcuts">
+<img src="Assets/welcome.png" width="820" alt="Four of the welcome steps inside the notch: Nox says hello and explains how to open it, where it has settled on this Mac, a list of the agents found on the Mac with a Connect button each, and the optional permissions and what each one is for">
+</div>
+
+On a screen without a notch, the second step lets you choose how Nox shows up; you can change it later in Settings.
+
+<div align="center">
+<img src="Assets/no-notch.png" width="820" alt="Nox on a screen without a notch: a small tab with the bat in the middle of the menu bar, the wider bar it grows into while music plays, and the welcome step that offers three choices: Tab, Bar or Hidden">
 </div>
 
 ## Usage
@@ -157,7 +164,7 @@ All of them are optional: without one, only the feature next to it stops working
 <details>
 <summary><b>I can't see Nox</b></summary>
 <br>
-It hides behind the notch while nothing is happening. Move the pointer to the notch, or turn off <b>Hide when nothing's going on</b> in Settings to keep it visible.
+It hides behind the notch while nothing is happening. Move the pointer to the notch, or turn off <b>Hide when nothing's going on</b> in Settings to keep it visible. On a screen without a notch, look for the small tab in the middle of the menu bar; if you chose <b>Hidden</b>, move the pointer there.
 </details>
 
 <details>

@@ -215,7 +215,7 @@ enum Dev {
             ("02-aviso", { Dictation.shared.phase = .off; song(false); app.toast = Toast(title: "Reunión de diseño", text: "Empieza en 5 min", mood: .alert, button: "Entrar") }),
             ("03-inicio", { app.toast = nil; app.flash = nil; app.open = true; app.tab = .home }),
             ("03w-bienvenida-1", { Welcome.shared.step = 0; Welcome.shared.open = true }), ("03w-bienvenida-2", { Welcome.shared.step = 1 }),
-            ("03w-bienvenida-3", { Welcome.shared.step = 2 }), ("03w-bienvenida-4", { Welcome.shared.step = 3 }),
+            ("03w-bienvenida-3", { Welcome.shared.step = 2 }), ("03w-bienvenida-4", { Welcome.shared.step = 3 }), ("03w-bienvenida-5", { Welcome.shared.step = 4 }),
             ("03b-inicio-musica", { Welcome.shared.open = false; Welcome.shared.step = 0; song(true) }),
             ("19-musica", { app.tab = .music }),
             ("19b-sin-musica", { song(false) }),
@@ -455,16 +455,33 @@ enum Dev {
         if CommandLine.arguments.contains("--idiomasver") { print(["Hola", "tienda: terminado", "Lee a.ts", "3 de 30 correos", "Bandera roja", "100 % de batería", "Aviso: Lee b.ts"].map { "\($0) -> \(bk.say($0) ?? "nada")" }.joined(separator: "\n")) }
         let wel = Welcome.shared, was = NoxApp.shared.save.welcomed
         wel.step = 0; wel.open = true; wel.next(); wel.next(); wel.back()
-        let mid = wel.step == 1 && wel.open; wel.next(); wel.next(); let last = wel.step == 3 && wel.open; wel.next()
+        let mid = wel.step == 1 && wel.open; wel.next(); wel.next(); wel.next(); let last = wel.step == 4 && wel.open; wel.next()
         check("bienvenida: avanza, retrocede y al acabar no vuelve a salir sola", mid && last && !wel.open && NoxApp.shared.save.welcomed)
         NoxApp.shared.save.welcomed = false; wel.open = true; wel.finish(); wel.start()
         check("bienvenida: saltarla también cuenta", !wel.open && NoxApp.shared.save.welcomed)
         NoxApp.shared.save.welcomed = was
+        // Sin notch: pestaña, barra o nada, según se elija; y la pantalla elegida.
+        do {
+            let app = NoxApp.shared, isl = Island.shared, keep = (app.hasNotch, app.notch, app.save.flat, app.save.hideIdle, app.open, app.peek, app.toast == nil)
+            app.open = false; app.peek = false; app.toast = nil; app.save.focusEnd = nil; app.hasNotch = false; app.notch = CGSize(width: 180, height: 24); app.save.hideIdle = true
+            let quiet = !app.active
+            app.save.flat = "tab"; let tab = isl.stage == .tab && isl.size == CGSize(width: Island.tabWidth, height: 24)
+            app.save.flat = "hover"; let hover = isl.stage == .hidden && isl.size.height == 0
+            app.save.flat = "bar"; let bar = isl.stage == .closed && isl.size.width == 268
+            app.save.flat = "tab"; app.peek = true; let peek = isl.stage == .closed; app.peek = false
+            app.hasNotch = true; app.notch = CGSize(width: 200, height: 32); let notch = isl.stage == .hidden && isl.size.height == 22
+            app.save.hideIdle = false; let shown = isl.stage == .closed
+            check("sin notch: pestaña, barra o nada según el estilo; con notch sigue como antes (en calma \(quiet), \(tab) \(hover) \(bar) \(peek) \(notch) \(shown))", !quiet || (tab && hover && bar && peek && notch && shown))
+            (app.hasNotch, app.notch, app.save.flat, app.save.hideIdle, app.open, app.peek) = (keep.0, keep.1, keep.2, keep.3, keep.4, keep.5)
+            let all = [(screen: 1, name: "Portátil", notch: true), (screen: 2, name: "Monitor", notch: false)]
+            check("pantalla: la elegida; si no está o no se eligió, la del notch; sin notch, la principal", Island.pick("Monitor", all) == 2 && Island.pick("", all) == 1 && Island.pick("Otra", all) == 1 && Island.pick("", [all[1]]) == 2 && Island.pick("", [(screen: 2, name: "Monitor", notch: false), (screen: 3, name: "Tele", notch: false)]) == 2)
+        }
         let keepState = try? Data(contentsOf: Store.file)
         try? Data("{\"xp\": 5, \"welcomed\": true}".utf8).write(to: Store.file); let oldUser = Store.load()
         try? FileManager.default.removeItem(at: Store.file); let newUser = Store.load()
         if let keepState { try? keepState.write(to: Store.file) }
         check("bienvenida: solo para quien instala de cero, no para quien ya usaba Nox", oldUser.welcomed && oldUser.xp == 5 && !newUser.welcomed)
+        check("sin notch: quien ya usaba Nox y quien llega de nuevas empiezan con la pestaña y la pantalla automática", oldUser.flat == "tab" && oldUser.screen.isEmpty && newUser.flat == "tab")
         let t0 = Date(timeIntervalSince1970: 1_000_000)
         check("inicio: lo que falta para lo siguiente", HomeView.until(t0.addingTimeInterval(-5), now: t0) == "ahora" && HomeView.until(t0.addingTimeInterval(11 * 60 + 20), now: t0) == "en 12 min" && HomeView.until(t0.addingTimeInterval(7200), now: t0) == "en 2 h" && HomeView.until(t0.addingTimeInterval(7500), now: t0) == "en 2 h 5 min")
         let ev0 = DayEvent(id: "e", title: "Cita", start: t0.addingTimeInterval(3600), end: t0.addingTimeInterval(7200), allDay: false, link: nil, color: .red)
@@ -1077,13 +1094,21 @@ enum Dev {
             app.save.focusEnd = nil; app.toast = nil; app.peek = false; try? await Task.sleep(for: .milliseconds(100))
             check("se esconde cuando no pasa nada", Island.shared.stage == .hidden || app.peek)
             app.save.hideIdle = false; check("se puede dejar siempre visible", Island.shared.stage == .closed)
+            // Sin notch: la pestaña está a la vista, y un clic de verdad en ella lo abre.
+            let trueNotch = (app.hasNotch, app.notch)
+            app.save.hideIdle = true; app.save.flat = "tab"; app.hasNotch = false; app.notch = CGSize(width: 180, height: 24); try? await Task.sleep(for: .milliseconds(600))
+            check("sin notch queda una pestaña a la vista", Island.shared.stage == .tab || app.peek)
+            isl.fakeMouse = CGPoint(x: isl.rect.midX, y: isl.rect.maxY - 3); try? await Task.sleep(for: .milliseconds(500)); check("sin notch: al subir el cursor se asoma", app.peek && Island.shared.stage == .closed)
+            await click(320, 8); check("sin notch: un clic lo abre", app.open)
+            isl.fakeMouse = CGPoint(x: 300, y: 200); app.close(); try? await Task.sleep(for: .milliseconds(700)); check("sin notch: al alejarse vuelve a la pestaña", Island.shared.stage == .tab)
+            (app.hasNotch, app.notch) = trueNotch; app.save.hideIdle = false; try? await Task.sleep(for: .milliseconds(300))
             // La bienvenida: se queda abierta aunque el ratón esté lejos y sus botones responden a clics de verdad.
             let wel = Welcome.shared
             app.save.welcomed = false; wel.start(); try? await Task.sleep(for: .milliseconds(1100))
             check("la bienvenida se abre sola y aguanta con el ratón lejos", app.open && wel.open && Island.shared.stage == .open)
             await click(576, 301); check("bienvenida: Siguiente", wel.step == 1)
             await click(498, 301); check("bienvenida: Atrás", wel.step == 0)
-            for _ in 0..<3 { await click(576, 301) }; check("bienvenida: llega al último paso", wel.step == 3 && wel.open)
+            for _ in 0..<4 { await click(576, 301) }; check("bienvenida: llega al último paso", wel.step == 4 && wel.open)
             await click(579, 301); check("bienvenida: Empezar la cierra y ya no vuelve", !wel.open && app.save.welcomed)
             app.save.welcomed = false; wel.start(); try? await Task.sleep(for: .milliseconds(700))
             await click(507, 301); check("bienvenida: Saltar", !wel.open && app.save.welcomed); app.close()
@@ -1365,7 +1390,6 @@ enum Dev {
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         Island.shared.fullScreenOverride = false   // que no dependa de lo que tengas delante
         Island.shared.place(); app.save.sound = false; app.save.hideIdle = true; app.save.xp = 760; app.tab = .home; app.open = false
-        if ProcessInfo.processInfo.environment["NOX_NOTCH"] == "0" { app.hasNotch = false; app.notch = CGSize(width: 180, height: 24) }  // como en una pantalla externa
         let last = Tab.allCases.first { "\($0)" == ProcessInfo.processInfo.environment["NOX_FILM_TAB"] } ?? .music
         let host = NSHostingView(rootView: IslandView().background(hex(0x5B4A86)))
         // La ventana de verdad, fuera del notch, para grabar también lo que pasa al soltar el teclado.

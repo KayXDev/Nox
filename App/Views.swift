@@ -86,7 +86,7 @@ struct IslandView: View {
 
     var body: some View {
         let stage = Island.shared.stage, size = Island.shared.size, hidden = stage == .hidden
-        let shape = NotchShape(radius: stage == .open ? 28 : stage == .toast || stage == .dictation ? 24 : 13, ear: hidden ? 0 : NotchShape.ear)
+        let shape = NotchShape(radius: stage == .open ? 28 : stage == .toast || stage == .dictation ? 24 : stage == .tab ? 10 : 13, ear: hidden ? 0 : stage == .tab ? 6 : NotchShape.ear)
         ZStack(alignment: .top) {
             // Cada pantalla nace con su tamaño final: crece la silueta, no se recoloca el texto.
             switch stage {
@@ -94,6 +94,7 @@ struct IslandView: View {
             case .toast: if let t = app.toast { ToastView(toast: t).frame(width: size.width, height: size.height).id(t.id).transition(Self.enter) }
             case .dictation: Group { if ear.awake { EarView() } else { DictationView() } }.frame(width: size.width, height: size.height).transition(Self.enter)
             case .closed: ClosedView().frame(width: size.width, height: size.height).transition(Self.enter)
+            case .tab: NubView().frame(width: size.width, height: size.height).transition(Self.enter)
             case .hidden: EmptyView()
             }
         }
@@ -117,6 +118,17 @@ struct IslandView: View {
         removal: .modifier(active: Soft(opacity: 0, scale: 0.88), identity: Soft()).animation(.easeOut(duration: 0.16)))
 }
 
+/// Sin notch: lo poco que se ve cuando no pasa nada. Un clic lo abre.
+struct NubView: View {
+    @ObservedObject var app = NoxApp.shared
+    var body: some View {
+        let h = min(31, app.notch.height - 3)
+        Hero(width: h * 34 / 31, height: h, fps: 24, badge: false, rest: true)
+            .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle()).tap { app.show(app.tab) }
+            .accessibilityElement(children: .ignore).accessibilityLabel("Abrir Nox").accessibilityAddTraits(.isButton)
+    }
+}
+
 struct ClosedView: View {
     @ObservedObject var app = NoxApp.shared
     @ObservedObject var agents = Agents.shared
@@ -132,7 +144,7 @@ struct ClosedView: View {
             Group {
                 if app.hunting { Image(systemName: "moon.stars.fill").font(.system(size: 13)).foregroundStyle(hex(0xFFD27A)).transition(.soft()) }
                 else if app.onDesktop { Image(systemName: "arrow.down.forward").font(.system(size: 12)).foregroundStyle(soft).transition(.soft()) }
-                else { Hero(width: 34, height: 31, fps: app.peek ? 60 : 24, badge: false, rest: !app.peek) }
+                else { let h = min(31, app.notch.height - 2 + (app.peek ? 5 : 0)); Hero(width: h * 34 / 31, height: h, fps: app.peek ? 60 : 24, badge: false, rest: !app.peek) }
             }.frame(width: 40)
             Spacer()
             ZStack {

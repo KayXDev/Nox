@@ -46,13 +46,16 @@ final class Island {
     private var timers: [Timer] = []
     private var pet: NSPanel?
 
-    enum Stage { case hidden, closed, toast, dictation, open }
+    enum Stage { case hidden, tab, closed, toast, dictation, open }
     var stage: Stage {
         if app.open { return .open }
         if Dictation.shared.floating || Ear.shared.awake { return .dictation }
         if app.toast != nil { return .toast }
-        return app.peek || (app.active && !covered) ? .closed : .hidden
+        return app.peek || (app.active && !covered) ? .closed : tabbed ? .tab : .hidden
     }
+    /// Sin notch no hay dónde esconderse: queda una pestaña pequeña para saber que está ahí.
+    private var tabbed: Bool { !app.hasNotch && app.save.flat == "tab" && !covered }
+    static let tabWidth: CGFloat = 46
     /// Sin notch y con la barra de menús escondida (un vídeo a pantalla completa): no se pinta nada encima.
     private var covered: Bool { guard !app.hasNotch, let s = screen else { return false }; return s.visibleFrame.maxY >= s.frame.maxY - 1 }
     private var hoverBlocked = false
@@ -71,6 +74,7 @@ final class Island {
             return CGSize(width: Self.openWidth, height: n.height + body + 8)
         case .toast, .dictation: return CGSize(width: max(450, n.width + 90), height: n.height + 74)
         case .closed: return CGSize(width: n.width + (app.peek ? 104 : 88), height: n.height + (app.peek ? 5 : 0))
+        case .tab: return CGSize(width: Self.tabWidth, height: n.height)
         // Justo detrás del notch; sin notch, sube y desaparece por el borde.
         // Se mete bien adentro, para cruzar el borde con velocidad en vez de frenar justo en él.
         case .hidden: return CGSize(width: n.width - 30, height: app.hasNotch ? n.height - 10 : 0)
@@ -114,18 +118,26 @@ final class Island {
     }
 
     func place() {
-        // La pantalla con notch; si no hay, la principal.
-        guard let s = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.screens.first else { return }
+        guard let s = Self.pick(app.save.screen, NSScreen.screens.map { ($0, $0.localizedName, $0.safeAreaInsets.top > 0) }) else { return }
         screen = s
-        if s.safeAreaInsets.top > 0, let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea {
+        // NOX_NOTCH=0 hace como si la pantalla no tuviera notch, para probarlo en un Mac que sí lo tiene.
+        if ProcessInfo.processInfo.environment["NOX_NOTCH"] != "0", s.safeAreaInsets.top > 0, let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea {
             app.hasNotch = true
             app.notch = CGSize(width: r.minX - l.maxX, height: s.safeAreaInsets.top)
         } else {
             app.hasNotch = false
-            app.notch = CGSize(width: 180, height: max(24, s.frame.maxY - s.visibleFrame.maxY))
+            // La altura de la barra de menús; con notch simulado, la de una pantalla externa.
+            app.notch = CGSize(width: 180, height: s.safeAreaInsets.top > 0 ? 24 : max(24, s.frame.maxY - s.visibleFrame.maxY))
         }
         panel.setFrame(CGRect(x: s.frame.midX - Self.panelSize.width / 2, y: s.frame.maxY - Self.panelSize.height, width: Self.panelSize.width, height: Self.panelSize.height), display: true)
     }
+
+    /// La pantalla elegida por su nombre; si ya no está o no se ha elegido, la que tiene notch y, si no hay, la principal.
+    static func pick<S>(_ name: String, _ all: [(screen: S, name: String, notch: Bool)]) -> S? {
+        (all.first { !name.isEmpty && $0.name == name } ?? all.first { $0.notch } ?? all.first)?.screen
+    }
+    /// Las pantallas conectadas, para elegir una en Ajustes.
+    static var screens: [String] { var seen = Set<String>(); return NSScreen.screens.map(\.localizedName).filter { seen.insert($0).inserted } }
 
     var rect: CGRect {
         guard let s = screen else { return .zero }
@@ -145,7 +157,7 @@ final class Island {
         let dx = mouse.x - eye.x, dy = eye.y - mouse.y, d = max(1, hypot(dx, dy)), k = min(1, d / 160)
         let look = CGSize(width: dx / d * k, height: dy / d * k)
         // Escondido no hay nadie que mire: nada que redibujar.
-        if stage != .hidden || pet != nil, abs(look.width - app.look.width) + abs(look.height - app.look.height) > 0.02 { app.look = look }
+        if (stage != .hidden && stage != .tab) || pet != nil, abs(look.width - app.look.width) + abs(look.height - app.look.height) > 0.02 { app.look = look }
 
         if app.dragging {
             if NSEvent.pressedMouseButtons == 0 {

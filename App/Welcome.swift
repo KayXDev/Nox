@@ -1,10 +1,10 @@
-// La bienvenida: lo que ve quien abre Nox por primera vez. Cuatro pasos dentro del propio notch.
+// La bienvenida: lo que ve quien abre Nox por primera vez. Cinco pasos dentro del propio notch.
 import SwiftUI
 
 @MainActor
 final class Welcome: ObservableObject {
     static let shared = Welcome()
-    static let steps = 4
+    static let steps = 5
     @Published var open = false
     @Published var step = 0
 
@@ -24,7 +24,7 @@ struct WelcomeView: View {
     @ObservedObject var app = NoxApp.shared
     @ObservedObject var m = SettingsModel.shared
     @ObservedObject var keys = Keys.shared
-    private var moods: [Mood] { [.happy, .think, .listen, .love] }
+    private var moods: [Mood] { [.happy, .idle, .think, .listen, .love] }
 
     var body: some View {
         Card(glow: Skin.find(app.save.skin).mid.opacity(0.5)) {
@@ -34,8 +34,9 @@ struct WelcomeView: View {
                     Group {
                         switch w.step {
                         case 0: hello
-                        case 1: agents
-                        case 2: permits
+                        case 1: place
+                        case 2: agents
+                        case 3: permits
                         default: ready
                         }
                     }.transition(.soft(y: 10)).id(w.step)
@@ -70,10 +71,37 @@ struct WelcomeView: View {
     }
 
     @ViewBuilder private var hello: some View {
-        title("Hola, soy \(app.save.name)", "Un murciélago que vive en el notch de tu Mac. Estoy escondido hasta que me necesitas.")
-        row("cursorarrow.motionlines", "", "Sube el cursor al notch y me asomo.")
+        title("Hola, soy \(app.save.name)", app.hasNotch ? "Un murciélago que vive en el notch de tu Mac. Estoy escondido hasta que me necesitas." : "Un murciélago que vive arriba del todo en tu pantalla. Me quedo quieto hasta que me necesitas.")
+        row("cursorarrow.motionlines", "", app.hasNotch ? "Sube el cursor al notch y me asomo." : "Sube el cursor al centro de la barra de menús y me asomo.")
         row("hand.tap", "", "Haz clic y me abro. Aléjate y me cierro solo.")
         row("tray.and.arrow.down", "", "Suelta archivos encima para guardarlos o preguntarme por ellos.")
+    }
+    /// Dónde vive: detrás del notch o, si la pantalla no lo tiene, como tú elijas.
+    @ViewBuilder private var place: some View {
+        if app.hasNotch {
+            title("Tu Mac tiene notch", "Me he colocado detrás de él: no ocupo sitio y solo salgo cuando hay algo que enseñarte.")
+            HStack(alignment: .top, spacing: 12) {
+                MiniScreen(kind: "notch")
+                VStack(alignment: .leading, spacing: 8) {
+                    row("eye", "", "Si prefieres verme siempre, apaga «Esconderse cuando no pasa nada» en Ajustes.")
+                    row("menubar.rectangle", "", "En una pantalla sin notch me pongo en el centro de la barra de menús.")
+                }
+            }
+        } else {
+            title("Tu pantalla no tiene notch", "No hace falta: me pongo arriba, en el centro de la barra de menús. Elige cómo quieres verme.")
+            HStack(spacing: 8) {
+                ForEach(Flat.all, id: \.id) { o in
+                    let on = app.save.flat == o.id
+                    Button { app.save.flat = o.id } label: {
+                        VStack(spacing: 5) { MiniScreen(kind: o.id); Text(L(o.name)).font(.system(size: 11.5, weight: .medium)).foregroundStyle(on ? .white : soft) }
+                            .padding(6).background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(raised.opacity(on ? 0.9 : 0.4)))
+                            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(on ? Color.white.opacity(0.85) : .clear, lineWidth: 1.5))
+                    }.buttonStyle(Tap()).help(L(o.hint)).accessibilityLabel(L(o.hint)).accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }.animation(Ease.quick, value: app.save.flat)
+            Text(L(Flat.all.first { $0.id == app.save.flat }?.hint ?? "") + L(". Se puede cambiar en Ajustes.")).font(.system(size: 11)).foregroundStyle(faint)
+        }
+        if Island.screens.count > 1 { Text("Con varias pantallas, elige en Ajustes en cuál vivo.").font(.system(size: 11)).foregroundStyle(faint) }
     }
     @ViewBuilder private var agents: some View {
         let here = HookTarget.all.filter(\.present)
@@ -107,5 +135,26 @@ struct WelcomeView: View {
         row("bubble.left.fill", "\(keys.label(.chat))", "Abrir el chat y pedirme algo.")
         row("waveform", "\(keys.label(.voice))", "Dictar: pulsa, habla y vuelve a pulsar.")
         row("gearshape.fill", "", "El idioma, la voz, otros modelos y todo lo demás están en el engranaje de arriba.", tint: soft)
+    }
+}
+
+/// Una pantalla en miniatura con Nox arriba, para enseñar dónde queda.
+struct MiniScreen: View {
+    let kind: String        // "notch", "tab", "bar" o "hover"
+    @ObservedObject var app = NoxApp.shared
+    var body: some View {
+        let w: CGFloat = kind == "tab" ? 11 : kind == "bar" ? 36 : 24, lip = UnevenRoundedRectangle(bottomLeadingRadius: 3.5, bottomTrailingRadius: 3.5, style: .continuous)
+        RoundedRectangle(cornerRadius: 7, style: .continuous).fill(LinearGradient(colors: [hex(0x2C2B52), hex(0x5B4A86)], startPoint: .top, endPoint: .bottom))
+            .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.16)).frame(height: 8) }
+            .overlay(alignment: .top) {
+                if kind == "hover" { lip.strokeBorder(Color.white.opacity(0.75), style: StrokeStyle(lineWidth: 1, dash: [2, 2])).frame(width: w, height: 8) }
+                else {
+                    lip.fill(.black).frame(width: w, height: 8)
+                        .overlay(alignment: kind == "bar" ? .leading : .center) { if kind != "notch" { Circle().fill(Skin.find(app.save.skin).mid).frame(width: 4.5, height: 4.5).padding(.leading, kind == "bar" ? 4 : 0) } }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+            .frame(width: 88, height: 48).accessibilityHidden(true)
     }
 }

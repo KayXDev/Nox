@@ -20,6 +20,10 @@ struct Save: Codable {
     var provider = "", model = "claude-opus-5-6", otherModel: [String: String] = [:], localURL: [String: String] = [:]
     var desktopX: Double? = nil, desktopY: Double? = nil
     var welcomed = false        // ya vio la bienvenida, o la saltó
+    /// En una pantalla sin notch: "tab" (una pestaña pequeña siempre a la vista), "bar" (la barra entera) o "hover" (nada hasta subir el cursor).
+    var flat = "tab"
+    /// La pantalla donde vive, por su nombre. Vacío: la que tiene notch y, si no hay, la principal.
+    var screen = ""
     var words: [Swap] = [], wakeHeard: [String] = [], ear = false, aloud = true, voice = ""
     var morning = true, morningHour = 7, morningDay = "", morningAt: Date? = nil
     var chatKey = Combo.chat, voiceKey = Combo.voice, chatOff = false, voiceOff = false
@@ -104,6 +108,13 @@ struct Toast: Identifiable {
     var seconds: Double = 7
 }
 
+/// Cómo se deja ver Nox en una pantalla sin notch.
+enum Flat {
+    static let all: [(id: String, name: String, hint: String)] = [
+        ("tab", "Pestaña", "Una pestaña pequeña siempre a la vista"), ("bar", "Barra", "La barra entera siempre a la vista"), ("hover", "Escondido", "Nada hasta que subes el cursor"),
+    ]
+}
+
 struct Prize { let id: String, name: String
     static let all = [
         Prize(id: "lamp.table.fill", name: "Lámpara"), Prize(id: "leaf.fill", name: "Planta"), Prize(id: "book.fill", name: "Libro"),
@@ -135,6 +146,8 @@ final class NoxApp: ObservableObject {
     @Published var now = Date()
     @Published var notch = CGSize(width: 200, height: 32)
     var hasNotch = true
+    /// Cuando no pasa nada se quita de en medio: detrás del notch o, sin notch, según el estilo elegido.
+    var hides: Bool { hasNotch ? save.hideIdle : save.flat != "bar" }
 
     var look: CGSize = .zero
     private var dirty = false
@@ -156,7 +169,7 @@ final class NoxApp: ObservableObject {
     var hunting: Bool { save.focusEnd != nil }
     /// Hay algo que enseñar arriba. Si no, Nox se esconde detrás del notch.
     var active: Bool {
-        !save.hideIdle || hunting || Agents.shared.busy || !Agents.shared.asks.isEmpty || Chat.shared.busy || Music.shared.playing || Recorder.shared.on || Recorder.shared.busy
+        !hides || hunting || Agents.shared.busy || !Agents.shared.asks.isEmpty || Chat.shared.busy || Music.shared.playing || Recorder.shared.on || Recorder.shared.busy
     }
     var mood: Mood {
         if let flash { return flash }
