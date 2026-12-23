@@ -40,17 +40,75 @@ final class MacInfo: ObservableObject {
         Charge.shared.play(style: style, level: battery, minutes: minutes, watts: watts, sound: true)
         app.feel(.happy, Charge.length(style) + 3)
     }
+    // MARK: Abrir la tapa
+
+    private var lidShut = false, leftAt: Date?, owed = false, greeted = Date.distantPast
+    /// ¿Está la tapa cerrada? `nil` en un Mac sin tapa.
+    static var lidClosed: Bool? {
+        let root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
+        guard root != 0 else { return nil }
+        defer { IOObjectRelease(root) }
+        return IORegistryEntryCreateCFProperty(root, "AppleClamshellState" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Bool
+    }
+    static var screenLocked: Bool { ((CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? NSNumber)?.boolValue ?? false }
+    private func left() { if leftAt == nil { leftAt = Date() } }
+    private func back() {
+        owed = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { MainActor.assumeIsolated { MacInfo.shared.hello() } }
+    }
+    /// En cada pasada: ¿se ha abierto la tapa desde la anterior?
+    private func lid() {
+        guard let shut = Self.lidClosed else { return }
+        if shut, !lidShut { left() }
+        if !shut, lidShut { back() }
+        lidShut = shut
+    }
+    /// Si te debe un saludo y ya se ve el escritorio (no la pantalla de bloqueo), sale.
+    func hello() {
+        guard owed, !Self.screenLocked else { return }
+        owed = false
+        let away = leftAt.map { Date().timeIntervalSince($0) } ?? 0
+        leftAt = nil
+        // Ni dos veces seguidas, ni por cerrar y abrir en un momento.
+        guard Date().timeIntervalSince(greeted) > 20, away >= 8 else { return }
+        greeted = Date(); greet(away: away)
+    }
+    /// `force`: el botón de Ajustes, que lo enseña siempre.
+    func greet(away: Double, now: Date = Date(), force: Bool = false) {
+        let app = NoxApp.shared
+        let busy = app.open || app.toast != nil || Dictation.shared.floating || Ear.shared.awake || Island.shared.overFullScreen
+        // Por la mañana ya saluda el resumen del día: no hacen falta dos.
+        let morning = app.save.morning && Morning.due(now, last: app.save.morningDay, from: app.save.morningHour)
+        guard force || (app.save.hello && !Ease.calm && !busy && !morning) else { return }
+        Charge.shared.greet(title: L(Morning.hello(now)), line: line(away: away, now: now), hour: Calendar.current.component(.hour, from: now), sound: true)
+        app.feel(.happy, Charge.length("hola") + 2)
+    }
+    /// Lo útil que dice al saludar: tu próxima cita de hoy; si no, cuánto has estado fuera; si no, la batería.
+    func line(away: Double, now: Date) -> String {
+        if let e = Day.shared.next, Calendar.current.isDate(e.start, inSameDayAs: now) { return L("Próxima cita: \(e.title), \(Day.hour.string(from: e.start))") }
+        if away >= 1800 { let m = Int(away / 60); return L("Has estado fuera \(m >= 60 ? "\(m / 60) h \(m % 60) min" : "\(m) min")") }
+        if hasBattery { return L("Batería al \(Int((battery * 100).rounded())) %") }
+        return ""
+    }
+
     private var watching = false
     /// Para enterarse al momento de que lo enchufas, sin esperar a la siguiente pasada.
     func watch() {
         guard !watching, let src = IOPSNotificationCreateRunLoopSource({ _ in DispatchQueue.main.async { MainActor.assumeIsolated { MacInfo.shared.power() } } }, nil)?.takeRetainedValue() else { return }
         watching = true
         CFRunLoopAddSource(CFRunLoopGetMain(), src, .defaultMode)
+        let ws = NSWorkspace.shared.notificationCenter
+        ws.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { MacInfo.shared.left() } }
+        ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { MacInfo.shared.back() } }
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main) { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { MainActor.assumeIsolated { MacInfo.shared.hello() } }
+        }
+        lidShut = Self.lidClosed ?? false
     }
 
     func refresh() {
         idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
-        power()
+        power(); if watching { lid() }
         var load = host_cpu_load_info(), n = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.size / MemoryLayout<integer_t>.size)
         let host = mach_host_self()
         defer { mach_port_deallocate(mach_task_self_, host) }

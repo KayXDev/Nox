@@ -57,7 +57,7 @@ struct SettingsView: View {
         let w = plain(words)
         return plain(query).split(separator: " ").allSatisfy { w.contains($0) }
     }
-    static let words = ["nox nombre sonidos cargador enchufar batería animación rayo esconderse notch pantalla monitor pestaña barra cursor trackpad iniciar sesión descanso general dock idioma language english bienvenida welcome ayuda", "permisos micrófono accesibilidad grabación pantalla calendario terminal mail privacidad automatización", "carpeta datos copias"]
+    static let words = ["nox nombre sonidos saludar saludo tapa abrir despertar cargador enchufar batería animación rayo esconderse notch pantalla monitor pestaña barra cursor trackpad iniciar sesión descanso general dock idioma language english bienvenida welcome ayuda", "permisos micrófono accesibilidad grabación pantalla calendario terminal mail privacidad automatización", "carpeta datos copias"]
     private func hit(_ words: String) -> Bool { Self.hit(words, m.query) }
     var body: some View {
         VStack(spacing: 0) {
@@ -74,6 +74,8 @@ struct SettingsView: View {
                     Picker("Al enchufar el Mac", selection: $app.save.plug) { ForEach(Charge.all, id: \.id) { Text(L($0.name)).tag($0.id) } }
                     if app.save.plug != "none" { Button("Probar la animación") { Charge.shared.play(style: app.save.plug, level: MacInfo.shared.battery, sound: true) } }
                 }
+                Toggle("Saludar al abrir el Mac", isOn: $app.save.hello)
+                if app.save.hello { Button("Probar el saludo") { MacInfo.shared.greet(away: 0, force: true) } }
                 if app.hasNotch { Toggle("Esconderse cuando no pasa nada", isOn: $app.save.hideIdle) }
                 else { Picker("Sin notch, cuando no pasa nada", selection: $app.save.flat) { ForEach(Flat.all, id: \.id) { Text(L($0.hint)).tag($0.id) } } }
                 if Island.screens.count > 1 || !app.save.screen.isEmpty {

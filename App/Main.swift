@@ -549,6 +549,40 @@ enum Dev {
                 }
             }
             check("cargador: las tres animaciones se dibujan enteras", drawn == 72)
+            // El saludo al abrir la tapa.
+            let cal = Calendar.current, noon = cal.date(bySettingHour: 16, minute: 0, second: 0, of: Date())!, early = cal.date(bySettingHour: 9, minute: 0, second: 0, of: Date())!
+            let keepDay = (Day.shared.events, app.save.hello, app.save.morning, app.save.morningDay)
+            Day.shared.events = []; app.save.hello = true; app.save.morning = true; app.save.morningDay = ""
+            check("saludo: dice cuánto has estado fuera o, si ha sido poco, la batería", mac.line(away: 7800, now: noon) == L("Has estado fuera \("2 h 10 min")") && mac.line(away: 2400, now: noon) == L("Has estado fuera \("40 min")") && { mac.hasBattery = true; return mac.line(away: 60, now: noon) == L("Batería al \(74) %") }())
+            Day.shared.events = [DayEvent(id: "s", title: "Dentista", start: cal.date(bySettingHour: 23, minute: 30, second: 0, of: Date())!, end: cal.date(bySettingHour: 23, minute: 50, second: 0, of: Date())!, allDay: false, link: nil, color: .red)]
+            check("saludo: si hoy queda una cita, dice esa", Date() > Day.shared.events[0].start || mac.line(away: 7800, now: noon) == L("Próxima cita: \("Dentista"), \("23:30")"))
+            Day.shared.events = []
+            if !Ease.calm {
+                mac.greet(away: 7800, now: noon)
+                check("saludo: sale con el saludo de esa hora y su tamaño", ch.on && ch.style == "hola" && isl.stage == .charge && ch.hello.title == L("Buenas tardes") && ch.hello.hour == 16 && isl.size == CGSize(width: 400, height: 124)); ch.on = false
+                mac.greet(away: 7800, now: early)
+                check("saludo: por la mañana, si toca el resumen del día, se lo deja a él", !ch.on)
+                app.save.morning = false; mac.greet(away: 7800, now: early)
+                check("saludo: sin resumen de la mañana, saluda también temprano", ch.on && ch.hello.title == L("Buenos días")); ch.on = false
+                app.save.hello = false; mac.greet(away: 7800, now: noon); let off = !ch.on
+                mac.greet(away: 0, now: noon, force: true); let forced = ch.on; ch.on = false
+                check("saludo: apagado no sale, salvo con el botón de probarlo", off && forced)
+                app.save.hello = true; isl.fullScreenOverride = true; mac.greet(away: 7800, now: noon)
+                check("saludo: con algo a pantalla completa no sale", !ch.on); isl.fullScreenOverride = false
+            }
+            var waved = 0
+            ch.style = "hola"
+            for hour in [9, 23] {
+                ch.hello = ("Buenas", "Una frase bastante larga para comprobar que se corta donde debe y no pisa nada", hour)
+                for step in 0..<26 {
+                    var art = ch.art; art.t = Double(step) * 0.2; art.wall = art.t
+                    let r = ImageRenderer(content: Canvas { g, s in art.draw(g, s); art.glow(g, s, island: s) }.frame(width: 400, height: 124))
+                    if r.cgImage != nil { waved += 1 }
+                }
+            }
+            check("saludo: se dibuja entero, de día y de noche", waved == 52)
+            check("saludo: quien ya usaba Nox lo tiene encendido", oldUser.hello && newUser.hello)
+            (Day.shared.events, app.save.hello, app.save.morning, app.save.morningDay) = keepDay
             ch.on = false
             (app.save.plug, app.open, isl.fullScreenOverride, app.save.sound, mac.battery, app.notch, app.hasNotch) = (keep.0, keep.1, keep.3, keep.4, keep.5, keep.6, keep.7)
         }

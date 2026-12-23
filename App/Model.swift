@@ -24,6 +24,8 @@ struct Save: Codable {
     var flat = "tab"
     /// Lo que se ve al enchufar el Mac: "rayo", "liquido", "aurora" o "none" (solo el gesto de Nox).
     var plug = "rayo"
+    /// Al abrir la tapa (o despertar el Mac), Nox baja a saludar.
+    var hello = true
     /// La pantalla donde vive, por su nombre. Vacío: la que tiene notch y, si no hay, la principal.
     var screen = ""
     var words: [Swap] = [], wakeHeard: [String] = [], ear = false, aloud = true, voice = ""
