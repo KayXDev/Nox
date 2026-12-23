@@ -48,6 +48,11 @@ h2 { font-size: clamp(27px, 4vw, 38px); letter-spacing: -0.015em; margin: 0 0 10
 .card div { padding: 18px 20px 22px; }
 .card h3 { margin: 0 0 6px; font-size: 19px; }
 .card p { margin: 0; color: var(--soft); font-size: 15.5px; }
+.card video { display: block; width: 100%; height: auto; background: #000; aspect-ratio: 8 / 3; object-fit: cover; }
+.moments { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+.moments .card div { padding: 14px 16px 16px; }
+.moments .card h3 { font-size: 16.5px; margin-bottom: 3px; }
+.moments .card p { font-size: 14px; }
 .more { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px 34px; margin: 38px 0 0; padding: 0; list-style: none; }
 .more li { padding-left: 22px; position: relative; color: var(--soft); font-size: 16px; }
 .more li::before { content: ""; position: absolute; left: 0; top: 0.62em; width: 8px; height: 8px; border-radius: 50%; background: var(--coral); }
@@ -72,6 +77,7 @@ footer a { color: var(--text); }
     <a class="brand" href="#top"><img src="Assets/icon.png" alt="">Nox</a>
     <nav>
       <a class="hide" href="#features">Features</a>
+      <a class="hide" href="#moments">Moments</a>
       <a class="hide" href="#install">Install</a>
       <a class="hide" href="#privacy">Privacy</a>
       <a href="https://github.com/KayXDev/Nox">GitHub</a>
@@ -102,20 +108,40 @@ footer a { color: var(--text); }
       <p class="sub">Hidden until you need it. Move the pointer up and Nox peeks out; click and it opens.</p>
       <div class="grid">
         <article class="card"><img src="Assets/agents.gif" loading="lazy" alt="An agent works step by step, asks for permission and its code changes appear line by line"><div><h3>Your coding agents</h3><p>Claude Code, Codex, Cursor and seven more, step by step. Approve or deny their requests from the notch and watch the code change live.</p></div></article>
-        <article class="card"><img src="Assets/search-chat.gif" loading="lazy" alt="Searching past sessions with a question, then asking the chat how the Mac is doing"><div><h3>Ask in your own words</h3><p>A chat that can act: add and move reminders, read your day, control music. Plus search across your past agent sessions.</p></div></article>
+        <article class="card"><img src="Assets/search-chat.gif" loading="lazy" alt="Searching past sessions with a question, then asking the chat how the Mac is doing"><div><h3>Ask in your own words</h3><p>A chat that can act: add and move reminders, read your day, control music. With Claude it searches the web when it needs something current, and shows its sources.</p></div></article>
         <article class="card"><img src="Assets/day.gif" loading="lazy" alt="The month view with events, a new reminder being typed and the morning summary"><div><h3>Your day</h3><p>The whole month, a heads-up before each meeting, quick reminders and a summary every morning.</p></div></article>
         <article class="card"><img src="Assets/music-voice.gif" loading="lazy" alt="The music player, then dictation and the wake word on the closed notch"><div><h3>Music and voice</h3><p>Whatever is playing in any app, dictation into any app, notes from your calls and an optional “Hey Nox”.</p></div></article>
-        <article class="card"><img src="Assets/charging.gif" loading="lazy" alt="A bolt of lightning crosses the notch and strikes Nox while the battery level counts up"><div><h3>Little moments</h3><p>Lightning when you plug in, a wave when you open the lid. Small animations that make the Mac feel alive.</p></div></article>
+        <article class="card"><img src="Assets/week.png" loading="lazy" alt="The weekly summary: agent tasks, focus time, chat questions, dictations and permissions, each with a small bar chart of the last seven days"><div><h3>Your week</h3><p>Every Sunday, what you and your agents got done: tasks, focus time, questions and dictations, day by day and against the week before.</p></div></article>
         <article class="card"><img src="Assets/pet.gif" loading="lazy" alt="Nox in its cave, then trying on colors and accessories"><div><h3>And it's a pet</h3><p>Nox levels up, eats and hunts fireflies while you focus. 16 colors and 28 accessories, up to seven at a time.</p></div></article>
       </div>
       <ul class="more">
         <li><b>Mail and GitHub.</b> Inbox summaries, reply drafts, your pull requests. Nox never sends mail.</li>
         <li><b>Telegram.</b> A message from your own bot when an agent finishes or needs you.</li>
         <li><b>Files.</b> Drop them on the notch to keep them at hand or ask about them.</li>
+        <li><b>Clipboard and screenshots.</b> The last things you copied and your latest screenshots, one click away.</li>
+        <li><b>Search past sessions.</b> Ask a question and find what you and your agents already solved.</li>
         <li><b>Any Mac.</b> No notch? Nox sits in the middle of the menu bar.</li>
         <li><b>Full-screen friendly.</b> It does not take the keyboard away from your game or video.</li>
         <li><b>Native.</b> Written in Swift, with no dependencies, in English and Spanish.</li>
       </ul>
+    </div>
+  </section>
+
+  <section id="moments">
+    <div class="wrap">
+      <h2>Small moments</h2>
+      <p class="sub">Short scenes in the notch when something happens on your Mac. Each one has its own switch.</p>
+      <div class="grid moments">
+        <article class="card"><video src="Assets/moments/agent.mp4" autoplay muted loop playsinline preload="metadata" aria-label="Nox jumps under falling confetti while a green tick draws itself next to the project name"></video><div><h3>An agent finishes</h3><p>Confetti, the project, the lines changed and what it said.</p></div></article>
+        <article class="card"><video src="Assets/moments/plug.mp4" autoplay muted loop playsinline preload="metadata" aria-label="A bolt of lightning crosses the notch and strikes Nox while the battery level counts up"></video><div><h3>Plugging in</h3><p>Lightning, liquid energy or a quiet glow. Your choice.</p></div></article>
+        <article class="card"><video src="Assets/moments/hello.mp4" autoplay muted loop playsinline preload="metadata" aria-label="Nox drops out of the notch, waves and says good morning with the next event of the day"></video><div><h3>Opening the lid</h3><p>A wave and the next thing on your day.</p></div></article>
+        <article class="card"><video src="Assets/moments/reminder.mp4" autoplay muted loop playsinline preload="metadata" aria-label="A golden bell rings next to a reminder to call the dentist"></video><div><h3>A reminder comes due</h3><p>The bell rings with what you wrote down.</p></div></article>
+        <article class="card"><video src="Assets/moments/headphones.mp4" autoplay muted loop playsinline preload="metadata" aria-label="Headphones drop onto Nox, which dances next to the name AirPods Pro and an equalizer"></video><div><h3>Headphones connect</h3><p>Nox puts them on and dances.</p></div></article>
+        <article class="card"><video src="Assets/moments/display.mp4" autoplay muted loop playsinline preload="metadata" aria-label="A monitor draws itself, lights up with a tiny Nox inside and shows the display's name and resolution"></video><div><h3>A display connects</h3><p>Its name, its resolution and a tiny Nox inside.</p></div></article>
+        <article class="card"><video src="Assets/moments/download.mp4" autoplay muted loop playsinline preload="metadata" aria-label="A document drops into the notch and gets a green tick, next to its file name and size"></video><div><h3>A download finishes</h3><p>The file lands with its name. Tap to show it in Finder.</p></div></article>
+        <article class="card"><video src="Assets/moments/battery.mp4" autoplay muted loop playsinline preload="metadata" aria-label="Nox droops while a red battery bar drains to ten percent and it asks to be plugged in"></video><div><h3>Low battery</h3><p>Nox runs out of steam and asks to be plugged in.</p></div></article>
+        <article class="card"><video src="Assets/moments/evening.mp4" autoplay muted loop playsinline preload="metadata" aria-label="The sun sets behind hills inside the notch, stars come out and Nox falls asleep next to what you did today"></video><div><h3>The end of the day</h3><p>The sun sets and Nox tells you what you got done.</p></div></article>
+      </div>
     </div>
   </section>
 
@@ -143,6 +169,8 @@ brew install --cask kayxdev/nox/nox</code></pre>
         <li><b>Voice stays local.</b> Speech is transcribed on the Mac and the audio is never saved.</li>
         <li><b>You approve.</b> Agent permissions are always answered by you, and nothing is sent until you press Return.</li>
         <li><b>Your own plan.</b> The chat talks to the model you choose, with your own account or key.</li>
+        <li><b>Clipboard in memory only.</b> Off until you turn it on, never written to disk, and password managers are ignored.</li>
+        <li><b>No scraping.</b> Web search is run by Claude. Nox itself fetches no pages.</li>
       </ul>
       <p class="note" style="margin-top:28px">The full list of what goes where is in the <a href="https://github.com/KayXDev/Nox#privacy">README</a>.</p>
     </div>
@@ -155,5 +183,15 @@ brew install --cask kayxdev/nox/nox</code></pre>
   </div>
 </footer>
 
+<script>
+// The moment clips play only while they are on screen, and not at all with Reduce Motion.
+(() => {
+  const clips = document.querySelectorAll('.moments video');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { clips.forEach(v => { v.removeAttribute('autoplay'); v.pause(); v.controls = true; }); return; }
+  if (!('IntersectionObserver' in window)) return;
+  const seen = new IntersectionObserver(list => list.forEach(e => e.isIntersecting ? e.target.play().catch(() => {}) : e.target.pause()), { threshold: 0.25 });
+  clips.forEach(v => seen.observe(v));
+})();
+</script>
 </body>
 </html>

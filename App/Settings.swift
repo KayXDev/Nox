@@ -57,7 +57,7 @@ struct SettingsView: View {
         let w = plain(words)
         return plain(query).split(separator: " ").allSatisfy { w.contains($0) }
     }
-    static let words = ["nox nombre sonidos saludar saludo tapa abrir despertar cargador enchufar batería baja animación animaciones rayo auriculares airpods cascos agente termina celebrar confeti esconderse notch pantalla monitor pestaña barra cursor trackpad iniciar sesión descanso general dock idioma language english bienvenida welcome ayuda", "permisos micrófono accesibilidad grabación pantalla calendario terminal mail privacidad automatización", "carpeta datos copias"]
+    static let words = ["nox nombre sonidos saludar saludo tapa abrir despertar cargador enchufar batería animación rayo esconderse notch pantalla monitor pestaña barra cursor trackpad iniciar sesión descanso general dock idioma language english bienvenida welcome ayuda", "permisos micrófono accesibilidad grabación pantalla calendario terminal mail privacidad automatización", "carpeta datos copias"]
     private func hit(_ words: String) -> Bool { Self.hit(words, m.query) }
     var body: some View {
         VStack(spacing: 0) {
@@ -76,16 +76,6 @@ struct SettingsView: View {
                 }
                 Toggle("Saludar al abrir el Mac", isOn: $app.save.hello)
                 if app.save.hello { Button("Probar el saludo") { MacInfo.shared.greet(away: 0, force: true) } }
-                if MacInfo.shared.hasBattery { Toggle("Animación de batería baja", isOn: $app.save.low) }
-                Toggle("Animación al conectar unos auriculares", isOn: $app.save.buds)
-                Toggle("Celebrar cuando un agente termina", isOn: $app.save.cheer)
-                LabeledContent("Probar las animaciones") {
-                    HStack(spacing: 6) {
-                        if MacInfo.shared.hasBattery { Button("Batería") { Charge.shared.low(level: min(MacInfo.shared.battery, 0.1), minutes: 24, sound: true) } }
-                        Button("Auriculares") { MacInfo.shared.buds(MacInfo.sound().flatMap { $0.wireless ? $0.name : nil } ?? "AirPods Pro", force: true) }
-                        Button("Agente") { Charge.shared.cheer(project: app.save.name, agent: "Claude Code", line: L("Listo: he arreglado el fallo y pasan todas las pruebas."), plus: 128, minus: 34, sound: true) }
-                    }
-                }
                 if app.hasNotch { Toggle("Esconderse cuando no pasa nada", isOn: $app.save.hideIdle) }
                 else { Picker("Sin notch, cuando no pasa nada", selection: $app.save.flat) { ForEach(Flat.all, id: \.id) { Text(L($0.hint)).tag($0.id) } } }
                 if Island.screens.count > 1 || !app.save.screen.isEmpty {
@@ -108,6 +98,27 @@ struct SettingsView: View {
                 Toggle("Tener a \(app.save.name) en el Dock", isOn: Binding(get: { app.save.dock }, set: { app.save.dock = $0; SettingsWindow.dock() }))
             } }
             if hit(Self.words[1]) { PermitsSection() }
+            if hit("momentos animación animaciones escenas batería baja auriculares airpods cascos agente termina celebrar confeti recordatorio campana pantalla monitor descarga descargas jornada tarde despedida probar") { Section {
+                if MacInfo.shared.hasBattery { Toggle("Batería baja", isOn: $app.save.low) }
+                Toggle("Unos auriculares que se conectan", isOn: $app.save.buds)
+                Toggle("Una pantalla que se conecta", isOn: $app.save.screens)
+                Toggle("Un agente que termina", isOn: $app.save.cheer)
+                Toggle("Un recordatorio que vence", isOn: $app.save.remind)
+                Toggle("Una descarga que termina", isOn: $app.save.downloads)
+                Toggle("El final de la jornada", isOn: $app.save.dayEnd)
+                if app.save.dayEnd { Picker("A partir de las", selection: $app.save.dayEndHour) { ForEach(15..<24, id: \.self) { Text("\($0):00").tag($0) } } }
+                LabeledContent("Verlas ahora") {
+                    Menu(L("Probar")) {
+                        if MacInfo.shared.hasBattery { Button("Batería baja") { Charge.shared.low(level: min(MacInfo.shared.battery, 0.1), minutes: 24, sound: true) } }
+                        Button("Auriculares") { MacInfo.shared.buds(MacInfo.sound().flatMap { $0.wireless ? $0.name : nil } ?? "AirPods Pro", force: true) }
+                        Button("Pantalla") { let s = NSScreen.screens.last; MacInfo.shared.plugged(screen: s?.localizedName ?? "Studio Display", detail: s.map(MacInfo.detail) ?? "5120 × 2880 · 60 Hz", force: true) }
+                        Button("Agente") { Charge.shared.cheer(project: app.save.name, agent: "Claude Code", line: L("Listo: he arreglado el fallo y pasan todas las pruebas."), plus: 128, minus: 34, sound: true) }
+                        Button("Recordatorio") { Charge.shared.remind(L("Llamar al dentista para cambiar la cita"), at: Date(), sound: true) }
+                        Button("Descarga") { Charge.shared.download(URL(fileURLWithPath: NSHomeDirectory() + "/Downloads/" + L("Informe trimestral.pdf")), size: 48_200_000, sound: true) }
+                        Button("Fin de la jornada") { let line = Week.today(app.save.days); Charge.shared.evening(line.isEmpty ? "\(L("Tareas")): 5 · \(L("Foco")): 1 h 20 min" : line, at: Date(), sound: true) }
+                    }.fixedSize()
+                }
+            } header: { Text("Momentos") } footer: { Text("Escenas cortas en el notch cuando pasa algo. Si hay otra cosa delante, o con «Reducir movimiento», sale el aviso de siempre. Para saber cuándo termina una descarga, Nox mira tu carpeta de Descargas cada pocos segundos; macOS te pedirá permiso la primera vez.") } }
             if hit("atajos teclado teclas abrir chat dictar dictado") { Section {
                 ComboRow(title: "Abrir el chat", job: .chat)
                 ComboRow(title: "Dictar en cualquier app", job: .voice)
@@ -176,10 +187,14 @@ struct SettingsView: View {
                 }
                 if !app.save.wakeHeard.isEmpty { LabeledContent(L("También respondo a: " + app.save.wakeHeard.map { "«\($0)»" }.joined(separator: ", "))) { Button("Olvidar") { app.save.wakeHeard = [] } } }
             } header: { Text("Oye \(app.save.name)") } footer: { Text("El micrófono del Mac se queda abierto y macOS muestra un punto naranja en la barra de menús. Lo que oye se convierte en texto en el Mac y se olvida; solo lo que dices después de «Oye \(app.save.name)» puede ir a Claude, si es una pregunta. Para una voz mejor: en Ajustes del Sistema, Accesibilidad, Contenido leído, abre «Voz del sistema», entra en gestionar voces y descarga en Español una «mejorada» o «premium»; Nox la usa sola. Las de Siri no sirven: macOS no las presta a otras apps. No escucha con la pantalla apagada ni durante una llamada.") } }
-            if hit("tu día dia resumen mañana hora agenda") { Section {
+            if hit("tu día dia resumen mañana hora agenda semana semanal domingo") { Section {
+                Toggle("Resumen de la semana, los domingos por la tarde", isOn: $app.save.weekly)
                 Toggle("Resumen de la mañana", isOn: $app.save.morning)
                 if app.save.morning { Picker("A partir de las", selection: $app.save.morningHour) { ForEach(5..<12, id: \.self) { Text("\($0):00").tag($0) } } }
             } header: { Text("Tu día") } footer: { Text("La primera vez que uses el Mac cada mañana. Se prepara en el Mac, sin enviar nada.") } }
+            if hit("portapapeles copiar copiado copias historial pegar capturas pantalla") { Section {
+                Toggle("Guardar lo último que copias", isOn: Binding(get: { app.save.clips }, set: { app.save.clips = $0; if !$0 { Clips.shared.clear() } }))
+            } header: { Text("Portapapeles") } footer: { Text("Lo verás en Archivos → Copiado. Se guardan los últimos 30 solo en la memoria: no se escriben en disco, no se envían a ningún modelo y se olvidan al cerrar Nox. Lo que copian los gestores de contraseñas no se guarda.") } }
             if hit("conexiones correo mail github pull requests") { Section {
                 Toggle("Correo de la app Mail", isOn: $app.save.mail)
                 Toggle("Pull requests de GitHub", isOn: $app.save.github)

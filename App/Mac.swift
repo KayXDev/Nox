@@ -81,6 +81,30 @@ final class MacInfo: ObservableObject {
         app.feel(.dance, Charge.length("audio") + 3)
     }
 
+    // MARK: Pantallas
+
+    private var displays: Set<CGDirectDisplayID> = [], wokeAt = Date.distantPast
+    static func displayID(_ s: NSScreen) -> CGDirectDisplayID? { (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value }
+    /// Lo que se dice de una pantalla: sus píxeles y, si se sabe, su refresco.
+    static func detail(_ s: NSScreen) -> String {
+        let k = s.backingScaleFactor, hz = s.maximumFramesPerSecond
+        return "\(Int(s.frame.width * k)) × \(Int(s.frame.height * k))" + (hz > 0 ? " · \(hz) Hz" : "")
+    }
+    /// Han cambiado las pantallas: si hay una externa nueva, Nox la saluda. Al despertar el Mac vuelven todas a la vez: eso no cuenta.
+    func screens() {
+        let now = NSScreen.screens.compactMap { s in Self.displayID(s).map { ($0, s) } }
+        let new = now.filter { !displays.contains($0.0) && CGDisplayIsBuiltin($0.0) == 0 }
+        displays = Set(now.map(\.0))
+        guard let s = new.first?.1, Date().timeIntervalSince(wokeAt) > 20 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { MainActor.assumeIsolated { MacInfo.shared.plugged(screen: s.localizedName, detail: Self.detail(s)) } }
+    }
+    func plugged(screen name: String, detail: String, force: Bool = false) {
+        let app = NoxApp.shared
+        guard force || (app.save.screens && Charge.shared.free) else { return }
+        Charge.shared.screen(name, detail: detail, sound: true)
+        app.feel(.happy, Charge.length("pantalla") + 2)
+    }
+
     // MARK: Abrir la tapa
 
     private var lidShut = false, leftAt: Date?, owed = false, greeted = Date.distantPast
@@ -94,7 +118,7 @@ final class MacInfo: ObservableObject {
     static var screenLocked: Bool { ((CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? NSNumber)?.boolValue ?? false }
     private func left() { if leftAt == nil { leftAt = Date() } }
     private func back() {
-        owed = true
+        owed = true; wokeAt = Date()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { MainActor.assumeIsolated { MacInfo.shared.hello() } }
     }
     /// En cada pasada: ¿se ha abierto la tapa desde la anterior?
@@ -145,6 +169,8 @@ final class MacInfo: ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { MainActor.assumeIsolated { MacInfo.shared.hello() } }
         }
         lidShut = Self.lidClosed ?? false
+        displays = Set(NSScreen.screens.compactMap(Self.displayID))
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { MacInfo.shared.screens() } }
         // La salida de sonido: se apunta la de ahora, para no celebrar unos auriculares que ya estaban puestos.
         output = Self.sound()?.id ?? 0
         var out = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
@@ -350,6 +376,35 @@ final class Files: ObservableObject {
     private var undoList: [(now: URL, was: URL)] = []
     private var root: URL { ProcessInfo.processInfo.environment["NOX_DOWNLOADS"].map { URL(fileURLWithPath: $0) } ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0] }
 
+    // Las descargas que terminan. `settled`: lo que ya estaba o ya se ha avisado; `growing`: lo nuevo, con el tamaño de la pasada anterior.
+    private var settled: Set<String>?, growing: [String: Int] = [:], hush = Date.distantPast
+    static let partial: Set<String> = ["crdownload", "download", "part", "partial", "tmp", "opdownload", "aria2"]
+    /// Nox acaba de mover archivos: durante un rato, lo que cambie en Descargas es cosa suya.
+    func quiet() { hush = Date().addingTimeInterval(12) }
+    /// Cada cinco segundos, si lo has activado. Un archivo nuevo cuenta como terminado cuando ya no es un parcial y su tamaño no ha cambiado entre dos pasadas.
+    @discardableResult
+    func watch(now: Date = Date()) -> URL? {
+        guard let list = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey], options: .skipsHiddenFiles) else { return nil }
+        var sizes: [String: Int] = [:]
+        for u in list where !Self.partial.contains(u.pathExtension.lowercased()) {
+            guard let v = try? u.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]), v.isRegularFile == true else { continue }
+            sizes[u.lastPathComponent] = v.fileSize ?? 0
+        }
+        guard var known = settled, now > hush else { settled = Set(sizes.keys); growing = [:]; return nil }
+        known.formIntersection(sizes.keys)        // lo que se ha ido puede volver a bajar
+        var done: [String] = []
+        for (name, size) in sizes where !known.contains(name) {
+            if size > 0, growing[name] == size { known.insert(name); done.append(name) } else { growing[name] = size }
+        }
+        growing = growing.filter { sizes[$0.key] != nil && !known.contains($0.key) }
+        settled = known
+        guard let name = done.sorted().first else { return nil }
+        let url = root.appendingPathComponent(name), app = NoxApp.shared
+        if Charge.shared.free { Charge.shared.download(url, size: Int64(sizes[name] ?? 0), sound: true); app.feel(.happy, Charge.length("descarga") + 2) }
+        else { app.say(Toast(title: "Descarga terminada", text: name, mood: .happy, button: "Ver", action: { NSWorkspace.shared.activateFileViewerSelecting([url]) })) }
+        return url
+    }
+
     var shelf: [URL] { NoxApp.shared.save.shelf.map { URL(fileURLWithPath: $0) }.filter { FileManager.default.fileExists(atPath: $0.path) } }
     func keep(_ urls: [URL]) {
         for u in urls where !NoxApp.shared.save.shelf.contains(u.path) { NoxApp.shared.save.shelf.append(u.path) }
@@ -381,6 +436,7 @@ final class Files: ObservableObject {
 
     /// Mueve a subcarpetas de Descargas. Nunca sobrescribe.
     func apply() {
+        quiet()
         var done: [(URL, URL)] = [], failed = 0
         for m in moves {
             do {
@@ -404,6 +460,7 @@ final class Files: ObservableObject {
         return out
     }
     func undo() {
+        quiet()
         var back = 0
         for (now, was) in undoList where !FileManager.default.fileExists(atPath: was.path) { if (try? FileManager.default.moveItem(at: now, to: was)) != nil { back += 1 } }
         note = back == undoList.count ? "Todo ha vuelto a su sitio." : "\(back) de \(undoList.count) archivos han vuelto a su sitio."
@@ -422,5 +479,185 @@ final class Files: ObservableObject {
         NoxApp.shared.gain(1, count: "archivos", by: eaten.count); Sound.play(.eat)
         NoxApp.shared.close()
         NoxApp.shared.say(Toast(title: "¡Ñam!", text: note, mood: .eat, button: "Deshacer", action: { Files.shared.undo() }, seconds: 10))
+    }
+}
+
+// MARK: Lo último que has copiado, y tus capturas
+
+struct Clip: Identifiable {
+    enum Kind { case text(String), image(Data, NSPasteboard.PasteboardType), files([URL]) }
+    let id = UUID()
+    let kind: Kind, at: Date, from: String
+    var thumb: NSImage? = nil
+    /// Una línea para la lista.
+    var title: String {
+        switch kind {
+        case .text(let t): return String(t.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ").prefix(140))
+        case .image: return L("Imagen")
+        case .files(let u): return u.count == 1 ? u[0].lastPathComponent : L("\(u.count) archivos")
+        }
+    }
+    var icon: String {
+        switch kind {
+        case .text: return "text.alignleft"
+        case .image: return "photo"
+        case .files: return "doc"
+        }
+    }
+}
+struct Shot: Identifiable, Hashable { let url: URL, date: Date; var id: String { url.path } }
+
+/// El historial del portapapeles y las últimas capturas de pantalla. Lo copiado vive solo en la memoria: no se escribe en disco ni se envía a ningún sitio.
+@MainActor
+final class Clips: ObservableObject {
+    static let shared = Clips()
+    @Published private(set) var items: [Clip] = []
+    @Published var side = 0                         // 0 a mano, 1 copiado, 2 capturas
+    @Published private(set) var note = ""           // por qué no puede leer el portapapeles
+    @Published private(set) var shots: [Shot] = []
+    @Published private(set) var thumbs: [String: NSImage] = [:]
+    @Published private(set) var shotNote = ""
+    @Published private(set) var just: String?       // lo que acabas de volver a copiar, para marcarlo un instante
+    private var seen = -1, mine = -1
+
+    /// Lo que marcan los gestores de contraseñas y las apps que no quieren dejar rastro: eso no se guarda nunca.
+    static let secret: Set<String> = ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType", "org.nspasteboard.AutoGeneratedType", "com.agilebits.onepassword"]
+    static let most = 30, pictures = 5, longest = 50_000, heaviest = 6_000_000
+
+    /// Una vez por segundo: ¿ha cambiado el portapapeles? Lo que ya había al arrancar no cuenta, ni lo que acaba de poner Nox.
+    func tick(_ pb: NSPasteboard = .general) {
+        let n = pb.changeCount
+        guard n != seen else { return }
+        let first = seen < 0; seen = n
+        guard !first, n != mine else { return }
+        read(pb)
+    }
+    func read(_ pb: NSPasteboard, from app: String? = nil) {
+        let types = Set((pb.types ?? []).map(\.rawValue))
+        guard types.isDisjoint(with: Self.secret) else { return }
+        // Si macOS pregunta en cada lectura, o lo ha prohibido, no se insiste: se explica cómo permitirlo.
+        if #available(macOS 15.4, *), pb.accessBehavior == .ask || pb.accessBehavior == .alwaysDeny {
+            note = L("macOS no deja que Nox lea el portapapeles sin preguntar. Permítelo en Ajustes del Sistema → Privacidad y seguridad → Pegar desde otras apps."); return
+        }
+        note = ""
+        let from = app ?? NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
+        if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty { add(Clip(kind: .files(urls), at: Date(), from: from)); return }
+        // Un texto con formato trae a veces su propia imagen: ahí manda el texto. Una imagen suelta, aunque venga con su dirección, es una imagen.
+        let rich = types.contains(NSPasteboard.PasteboardType.rtf.rawValue) || types.contains(NSPasteboard.PasteboardType.html.rawValue)
+        for kind in [NSPasteboard.PasteboardType.png, .tiff] where !rich && types.contains(kind.rawValue) {
+            guard let d = pb.data(forType: kind) else { continue }
+            guard d.count <= Self.heaviest, let small = Self.small(d, side: 96) else { return }
+            add(Clip(kind: .image(d, kind), at: Date(), from: from, thumb: small)); return
+        }
+        guard let text = pb.string(forType: .string), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.count <= Self.longest else { return }
+        add(Clip(kind: .text(text), at: Date(), from: from))
+    }
+    private func add(_ c: Clip) {
+        // Copiar otra vez lo mismo lo sube arriba, sin repetirlo.
+        if case .text(let t) = c.kind { items.removeAll { if case .text(let old) = $0.kind { return old == t }; return false } }
+        if case .files(let u) = c.kind { items.removeAll { if case .files(let old) = $0.kind { return old == u }; return false } }
+        items.insert(c, at: 0)
+        var images = 0
+        items = items.filter { if case .image = $0.kind { images += 1; return images <= Self.pictures }; return true }
+        if items.count > Self.most { items.removeLast(items.count - Self.most) }
+    }
+    /// Vuelve a dejarlo en el portapapeles, listo para pegar.
+    func copy(_ c: Clip, to pb: NSPasteboard = .general) {
+        pb.clearContents()
+        switch c.kind {
+        case .text(let t): pb.setString(t, forType: .string)
+        case .image(let d, let type): pb.setData(d, forType: type)
+        case .files(let u): pb.writeObjects(u.map { $0 as NSURL })
+        }
+        mine = pb.changeCount; seen = pb.changeCount
+        if let i = items.firstIndex(where: { $0.id == c.id }), i > 0 { items.insert(items.remove(at: i), at: 0) }
+        flash(c.id.uuidString)
+    }
+    private func flash(_ id: String) {
+        just = id
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { MainActor.assumeIsolated { if Clips.shared.just == id { Clips.shared.just = nil } } }
+    }
+    func remove(_ c: Clip) { items.removeAll { $0.id == c.id } }
+    /// «hace 5 min», en el idioma de la interfaz.
+    static func ago(_ d: Date, now: Date = Date()) -> String {
+        guard now.timeIntervalSince(d) >= 60 else { return L("ahora") }
+        let f = RelativeDateTimeFormatter(); f.locale = Lang.locale; f.unitsStyle = .abbreviated
+        return f.localizedString(for: d, relativeTo: now)
+    }
+    func provider(_ c: Clip) -> NSItemProvider {
+        switch c.kind {
+        case .text(let t): return NSItemProvider(object: t as NSString)
+        case .image(let d, _): return NSItemProvider(object: NSImage(data: d) ?? NSImage())
+        case .files(let u): return NSItemProvider(contentsOf: u[0]) ?? NSItemProvider()
+        }
+    }
+    func clear() { items = [] }
+    /// Para las capturas de prueba y el vídeo: nada de esto sale de tu portapapeles.
+    func fill(_ demo: [Clip]) { items = demo }
+    private var staged = false
+    /// Capturas de mentira, dibujadas aquí mismo: así las pruebas no miran tu Escritorio.
+    func stage(_ n: Int) {
+        staged = true; shotNote = ""
+        let colors: [(NSColor, NSColor)] = [(.systemIndigo, .systemPink), (.systemTeal, .systemBlue), (.systemOrange, .systemRed), (.systemGreen, .systemTeal), (.systemPurple, .systemIndigo), (.systemYellow, .systemOrange)]
+        shots = (0..<n).map { Shot(url: URL(fileURLWithPath: "/tmp/captura-\($0).png"), date: Date().addingTimeInterval(Double(-$0) * 1900)) }
+        thumbs = Dictionary(uniqueKeysWithValues: shots.enumerated().map { i, s in
+            (s.id, NSImage(size: NSSize(width: 150, height: 94), flipped: true) { r in
+                NSGradient(starting: colors[i % colors.count].0, ending: colors[i % colors.count].1)?.draw(in: r, angle: 35)
+                NSColor.white.withAlphaComponent(0.92).setFill(); NSBezierPath(roundedRect: NSRect(x: 18 + CGFloat(i % 3) * 9, y: 16, width: 96, height: 62), xRadius: 6, yRadius: 6).fill()
+                NSColor.black.withAlphaComponent(0.16).setFill()
+                for k in 0..<4 { NSBezierPath(roundedRect: NSRect(x: 28 + CGFloat(i % 3) * 9, y: 28 + CGFloat(k) * 11, width: CGFloat(70 - k * 12), height: 5), xRadius: 2.5, yRadius: 2.5).fill() }
+                return true
+            })
+        })
+    }
+
+    // MARK: Capturas
+
+    /// Donde macOS guarda las capturas: la carpeta que hayas elegido o, si no, el Escritorio.
+    static var shotsFolder: URL {
+        if let p = ProcessInfo.processInfo.environment["NOX_SHOTS"] { return URL(fileURLWithPath: p) }
+        if let p = CFPreferencesCopyAppValue("location" as CFString, "com.apple.screencapture" as CFString) as? String, !p.isEmpty { return URL(fileURLWithPath: (p as NSString).expandingTildeInPath) }
+        return FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask)[0]
+    }
+    /// macOS marca cada captura con este atributo, se llame como se llame el archivo.
+    nonisolated static func isShot(_ u: URL) -> Bool { getxattr(u.path, "com.apple.metadata:kMDItemIsScreenCapture", nil, 0, 0, 0) > 0 }
+    nonisolated static func small(_ data: Data, side: Int) -> NSImage? {
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return small(src, side: side)
+    }
+    nonisolated static func small(_ src: CGImageSource, side: Int) -> NSImage? {
+        let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: side * 2]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
+        return NSImage(cgImage: cg, size: NSSize(width: cg.width / 2, height: cg.height / 2))
+    }
+    nonisolated static func recent(in dir: URL, most: Int = 9) -> [Shot]? {
+        guard let list = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.creationDateKey], options: .skipsHiddenFiles) else { return nil }
+        return Array(list.filter { ["png", "jpg", "jpeg", "heic", "tiff"].contains($0.pathExtension.lowercased()) && isShot($0) }
+            .compactMap { u in (try? u.resourceValues(forKeys: [.creationDateKey]).creationDate).map { Shot(url: u, date: $0) } }.sorted { $0.date > $1.date }.prefix(most))
+    }
+    /// Lee la carpeta de capturas. Se hace solo cuando abres ese apartado: la primera vez, macOS te pedirá permiso para esa carpeta.
+    func loadShots() {
+        guard !staged else { return }
+        let dir = Self.shotsFolder, have = thumbs
+        Task.detached(priority: .userInitiated) {
+            guard let found = Clips.recent(in: dir) else {
+                await MainActor.run { Clips.shared.shots = []; Clips.shared.shotNote = L("No puedo leer la carpeta de capturas. Dame permiso en Ajustes del Sistema → Privacidad y seguridad → Archivos y carpetas.") }
+                return
+            }
+            var made: [String: NSImage] = [:]
+            for s in found { made[s.id] = have[s.id] ?? CGImageSourceCreateWithURL(s.url as CFURL, nil).flatMap { Clips.small($0, side: 150) } }
+            let ready = made
+            await MainActor.run {
+                Clips.shared.shots = found; Clips.shared.thumbs = ready
+                Clips.shared.shotNote = found.isEmpty ? L("Aún no hay capturas en «\(dir.lastPathComponent)». Haz una con ⇧⌘4 y aparecerá aquí.") : ""
+            }
+        }
+    }
+    /// Copia la captura como imagen, lista para pegar en un chat o un documento.
+    func copy(_ s: Shot, to pb: NSPasteboard = .general) {
+        guard let img = NSImage(contentsOf: s.url) else { return }
+        pb.clearContents(); pb.writeObjects([img])
+        mine = pb.changeCount; seen = pb.changeCount
+        flash(s.id)
     }
 }

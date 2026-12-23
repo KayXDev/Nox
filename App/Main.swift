@@ -293,7 +293,17 @@ enum Dev {
             }),
             ("11c-otro-dia", { Day.shared.pick(Calendar.current.date(byAdding: .day, value: 4, to: Calendar.current.startOfDay(for: Date()))!); Day.shared.draft = "Comprar pan a las 18:00" }),
             ("12-archivos", { app.tab = .files }),
-            ("13-soltar", { app.dragging = true }),
+            ("12b-copiado-apagado", { app.save.clips = false; Clips.shared.side = 1 }),
+            ("12c-copiado", {
+                app.save.clips = true
+                let pic = NSImage(size: NSSize(width: 48, height: 48), flipped: true) { r in NSGradient(starting: .systemTeal, ending: .systemIndigo)?.draw(in: r, angle: 45); return true }
+                func ago(_ m: Double) -> Date { Date().addingTimeInterval(-m * 60) }
+                Clips.shared.fill([Clip(kind: .text("npm run build && npm test"), at: ago(0.2), from: "Terminal"), Clip(kind: .text("https://github.com/KayXDev/Nox"), at: ago(6), from: "Safari"),
+                                   Clip(kind: .image(Data(), .png), at: ago(14), from: "Figma", thumb: pic), Clip(kind: .files([URL(fileURLWithPath: "/tmp/Presupuesto 2027.pdf")]), at: ago(52), from: "Finder"),
+                                   Clip(kind: .text("Calle Mayor 12, 3.º B\n28013 Madrid"), at: ago(130), from: L("Notas"))])
+            }),
+            ("12d-capturas", { Clips.shared.stage(6); Clips.shared.side = 2 }),
+            ("13-soltar", { Clips.shared.side = 0; app.dragging = true }),
             ("23-palabras", { app.dragging = false; app.save.words = [Swap(say: "cálix, kykes", write: "Kayx"), Swap(say: "mi dirección", write: "Calle Mayor 12, 3.º B, 28013 Madrid"), Swap(say: "su pavase", write: "Supabase")]; app.tab = .voice; WordBook.shared.open = true; WordBook.shared.say = "mi correo" }),
             ("23b-palabras-vacio", { app.save.words = []; WordBook.shared.clear() }),
             ("24-oye-nox", { WordBook.shared.open = false; app.open = false; Ear.shared.sample("Recuérdame llamar a Ana a las cinco y media", awake: true) }),
@@ -318,7 +328,18 @@ enum Dev {
             }),
             ("26b-aviso-manana", { app.open = false; app.toast = Toast(title: "Buenos días", text: Morning.shared.brief.short, mood: .happy, button: "Ver") }),
             ("26c-inicio-con-boton", { app.toast = nil; Morning.shared.open = false; app.open = true }),
-            ("14-cueva", { app.dragging = false; app.tab = .cave }),
+            ("27-semana", {
+                let f = NoxApp.dayFormat, c = Calendar.current
+                let now: [[String: Int]] = [["tareas": 3, "concentracion": 50, "preguntas": 4, "dictados": 6, "permisos": 5], ["tareas": 5, "concentracion": 75, "preguntas": 2, "dictados": 3, "permisos": 9, "archivos": 14],
+                                            ["tareas": 2, "preguntas": 5, "dictados": 8, "permisos": 3], ["tareas": 4, "concentracion": 25, "preguntas": 1, "dictados": 2, "permisos": 6],
+                                            ["concentracion": 50, "preguntas": 3, "dictados": 4], ["tareas": 1, "preguntas": 2, "permisos": 1], ["tareas": 2, "concentracion": 25, "dictados": 5, "permisos": 4]]
+                for back in 0..<7 {
+                    app.save.days[f.string(from: c.date(byAdding: .day, value: -back, to: Date())!)] = now[back]
+                    app.save.days[f.string(from: c.date(byAdding: .day, value: -back - 7, to: Date())!)] = ["tareas": back % 3 + 1, "concentracion": back % 2 * 25, "preguntas": 3, "dictados": back % 4, "permisos": 3]
+                }
+                app.open = true; Week.shared.show()
+            }),
+            ("14-cueva", { Week.shared.open = false; app.dragging = false; app.tab = .cave }),
             ("15-cueva-gorro", { app.save.outfit = "gorro"; app.save.skin = "violeta"; app.feel(.love, 9) }),
             ("15b-varios", { app.save.outfit = "chistera,sol,pajarita,bigote,varita,capa"; app.save.skin = "turquesa"; app.feel(.happy, 9) }),
             ("15c-armario", { Closet.shared.open = true }),
@@ -652,6 +673,112 @@ enum Dev {
             }
             check("momentos: las tres escenas se dibujan enteras", moments == 75)
             check("momentos: quien ya usaba Nox las tiene encendidas", oldUser.low && oldUser.buds && oldUser.cheer && newUser.low && newUser.buds && newUser.cheer)
+            do {
+                let ag = Agents.shared, had = ag.sessions
+                ag.sessions = [AgentSession(id: "fin", agent: "Claude Code", project: "web", cwd: "", state: .done), AgentSession(id: "vivo", agent: "Claude Code", project: "api", cwd: "", state: .working),
+                               AgentSession(id: "espera", agent: "Claude Code", project: "app", cwd: "", state: .waiting), AgentSession(id: "roto", agent: "Codex", project: "cli", cwd: "", state: .error)]
+                var went: [String] = []
+                for s in ag.sessions { ag.openTerminal(s) { _ in went.append(s.id) } }
+                check("agentes: ir a una sesión que ya terminó la quita de la lista; las que siguen o te esperan se quedan", went == ["fin", "vivo", "espera", "roto"] && ag.shown.map(\.id) == ["vivo", "espera"])
+                ag.sessions = had
+            }
+            // Más momentos: un recordatorio que vence, una pantalla, una descarga y el final de la jornada.
+            let keepMore = (app.save.remind, app.save.screens, app.save.dayEnd, app.save.dayEndHour, app.save.dayEndDay, app.save.days, app.save.reminders, mac.idle)
+            ch.remind("Llamar al dentista para cambiar la cita", at: noon); let long = (ch.art.label, ch.art.sub, ch.art.note)
+            ch.remind("Pagar el alquiler", at: noon); let brief = (ch.art.label, ch.art.sub); ch.on = false
+            check("más momentos: un recordatorio largo se reparte en dos líneas, y uno corto va en una", long.0 == "Llamar al dentista" && long.1 == "para cambiar la cita" && long.2.hasSuffix("16:00") && brief.0 == "Pagar el alquiler" && brief.1.isEmpty)
+            if !Ease.calm {
+                app.toast = nil; app.save.remind = true
+                app.save.reminders = [Reminder(text: "Regar las plantas", date: Date().addingTimeInterval(-1))]; app.second()
+                let rang = ch.on && ch.style == "aviso" && ch.art.label == "Regar las plantas" && app.toast == nil
+                ch.on = false; app.second()
+                check("más momentos: al vencer un recordatorio suena la campana y luego sale su aviso con el botón", rang && app.toast?.text == "Regar las plantas" && app.toast?.button == "Hecho")
+                app.toast = nil; app.save.remind = false
+                app.save.reminders = [Reminder(text: "Sacar la basura", date: Date().addingTimeInterval(-1))]; app.second()
+                check("más momentos: apagado, el aviso sale directo como siempre", !ch.on && app.toast?.text == "Sacar la basura"); app.toast = nil; app.save.reminders = []
+                mac.plugged(screen: "Studio Display", detail: "5120 × 2880 · 60 Hz")
+                check("más momentos: una pantalla recién conectada sale con su nombre y su tamaño", ch.on && ch.style == "pantalla" && ch.art.label == "Studio Display" && ch.art.sub == "5120 × 2880 · 60 Hz" && ch.art.note == L("Pantalla conectada")); ch.on = false
+                app.save.screens = false; mac.plugged(screen: "Otra", detail: ""); let dark = !ch.on
+                mac.plugged(screen: "Otra", detail: "", force: true); let lit = ch.on; ch.on = false
+                check("más momentos: apagada no sale, salvo con el botón de probarla", dark && lit)
+                // Descargas: en la carpeta de pruebas, nunca en la tuya.
+                let fm = FileManager.default, dir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["NOX_DOWNLOADS"] ?? NSTemporaryDirectory()), files = Files.shared
+                let was = files.watch() == nil
+                try? Data(repeating: 1, count: 900).write(to: dir.appendingPathComponent("video.mp4.crdownload"))
+                try? Data(repeating: 1, count: 4096).write(to: dir.appendingPathComponent("Informe.pdf"))
+                let first = files.watch() == nil, second = files.watch()
+                check("más momentos: una descarga se avisa cuando deja de crecer, y un parcial no cuenta", was && first && second?.lastPathComponent == "Informe.pdf" && ch.on && ch.style == "descarga" && ch.art.label == "Informe.pdf" && ch.art.watts == "PDF" && !ch.art.sub.isEmpty)
+                ch.on = false
+                let once = files.watch() == nil
+                files.quiet(); try? Data(repeating: 2, count: 100).write(to: dir.appendingPathComponent("movido.txt")); let hushed = files.watch() == nil && files.watch() == nil
+                check("más momentos: no se repite, y lo que mueve Nox al ordenar no es una descarga", once && hushed && !ch.on)
+                for n in ["video.mp4.crdownload", "Informe.pdf", "movido.txt"] { try? fm.removeItem(at: dir.appendingPathComponent(n)) }
+                // El final de la jornada.
+                let seven = cal.date(bySettingHour: 19, minute: 30, second: 0, of: Date())!, key = NoxApp.dayFormat.string(from: seven)
+                check("más momentos: la despedida toca desde su hora y tres horas más, una vez al día", Week.evening(seven, hour: 19, last: "") && !Week.evening(noon, hour: 19, last: "") && !Week.evening(seven, hour: 19, last: key) && !Week.evening(cal.date(bySettingHour: 22, minute: 30, second: 0, of: Date())!, hour: 19, last: ""))
+                app.save.dayEnd = true; app.save.dayEndHour = 19; app.save.dayEndDay = ""; mac.idle = 0
+                app.save.days[key] = [:]; Week.shared.goodbye(seven)
+                let empty = !ch.on && app.save.dayEndDay == key
+                app.save.dayEndDay = ""; app.save.days[key] = ["tareas": 5, "concentracion": 80, "preguntas": 12, "dictados": 9, "permisos": 30]; Week.shared.goodbye(seven)
+                check("más momentos: un día sin nada se salta; con algo, se pone el sol y dice lo de hoy", empty && ch.on && ch.style == "tarde" && ch.art.label == L("Buen trabajo hoy") && ch.art.sub.hasPrefix("\(L("Tareas")): 5 · \(L("Foco")): 1 h 20 min") && ch.art.sub.count <= 40 && app.save.dayEndDay == key)
+                ch.on = false
+            }
+            var more = 0
+            for style in ["aviso", "pantalla", "descarga", "tarde"] {
+                ch.style = style; ch.tag = "PDF"; ch.note = "Una nota"
+                ch.hello = ("Un nombre bastante largo para ver que se corta", "Una frase bastante larga para comprobar que se corta donde debe y no pisa nada", 19)
+                for step in 0..<28 {
+                    var art = ch.art; art.t = Double(step) * 0.2; art.wall = art.t
+                    let r = ImageRenderer(content: Canvas { g, s in art.draw(g, s); art.glow(g, s, island: s) }.frame(width: 400, height: 124))
+                    if r.cgImage != nil { more += 1 }
+                }
+            }
+            check("más momentos: las cuatro escenas se dibujan enteras", more == 112)
+            check("más momentos: vienen encendidos, menos las descargas, que piden permiso", newUser.remind && newUser.screens && newUser.dayEnd && newUser.dayEndHour == 19 && !newUser.downloads && oldUser.remind && !oldUser.downloads)
+            (app.save.remind, app.save.screens, app.save.dayEnd, app.save.dayEndHour, app.save.dayEndDay, app.save.days, app.save.reminders, mac.idle) = keepMore
+            // La semana.
+            do {
+                let sunday = cal.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 19))!, f = NoxApp.dayFormat
+                func day(_ back: Int) -> String { f.string(from: cal.date(byAdding: .day, value: -back, to: sunday)!) }
+                let days: [String: [String: Int]] = [day(0): ["tareas": 2, "concentracion": 30], day(2): ["tareas": 5, "preguntas": 3], day(6): ["tareas": 1], day(7): ["tareas": 4, "preguntas": 9], day(9): ["concentracion": 90], day(14): ["tareas": 50]]
+                let st = Week.stats(days, end: sunday), tasks = st.first { $0.id == "tareas" }, focus = st.first { $0.id == "concentracion" }, asks = st.first { $0.id == "preguntas" }
+                check("semana: suma los siete días y los compara con los siete de antes", st.map(\.id) == ["tareas", "concentracion", "preguntas"] && tasks?.days == [1, 0, 0, 0, 5, 0, 2] && tasks?.total == 8 && tasks?.before == 4 && tasks?.change == 4 && focus?.value == "30 min" && focus?.change == -60 && asks?.change == -6)
+                let told = Week.told(st, end: sunday)
+                check("semana: cuenta cada cosa, cómo va respecto a la anterior y tu día más activo", Week.best(st) == 4 && told.contains("\(L("Tareas de agentes")): 8" + L(", \("4") más que la semana anterior")) && told.contains(L(", \("1 h 0 min") menos que la semana anterior")) && told.contains(Week.weekday(4, end: sunday)) && Week.short(st).contains("8"))
+                check("semana: sin nada que contar lo dice, y no hay día más activo", Week.stats([:], end: sunday).isEmpty && Week.best([]) == nil && !Week.told([], end: sunday).isEmpty)
+                let monday = cal.date(byAdding: .hour, value: 14, to: sunday)!, tuesday = cal.date(byAdding: .day, value: 2, to: sunday)!, early = cal.date(byAdding: .hour, value: -8, to: sunday)!
+                check("semana: avisa el domingo por la tarde o, si no estabas, el lunes; nunca dos veces", Week.due(sunday, last: "").map(f.string) == day(0) && Week.due(early, last: "") == nil && Week.due(monday, last: "").map(f.string) == day(0) && Week.due(monday, last: day(0)) == nil && Week.due(tuesday, last: "") == nil)
+                check("semana: lo de hoy cabe en una línea", Week.today(days, now: sunday) == "\(L("Tareas")): 2 · \(L("Foco")): 30 min" && Week.today(days, now: tuesday).isEmpty)
+            }
+            // El portapapeles, en uno de pruebas: el tuyo no se toca.
+            do {
+                let pb = NSPasteboard.withUniqueName(), clips = Clips.shared, had = clips.items
+                defer { pb.releaseGlobally(); clips.fill(had) }
+                clips.fill([])
+                pb.clearContents(); pb.setString("lo que había antes", forType: .string); clips.tick(pb)
+                let ignored = clips.items.isEmpty
+                pb.clearContents(); pb.setString("uno", forType: .string); clips.tick(pb); clips.tick(pb)
+                pb.clearContents(); pb.setString("dos\nlíneas", forType: .string); clips.tick(pb)
+                pb.clearContents(); pb.setString("uno", forType: .string); clips.tick(pb)
+                check("copiado: guarda lo que copias, sin lo que ya había y sin repetir", ignored && clips.items.map(\.title) == ["uno", "dos líneas"])
+                pb.clearContents(); pb.setString("hunter2", forType: .string); pb.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")); clips.tick(pb)
+                check("copiado: lo que copia un gestor de contraseñas no se guarda", clips.items.count == 2 && !clips.items.contains { $0.title == "hunter2" })
+                clips.copy(clips.items[1], to: pb); clips.tick(pb)
+                check("copiado: un clic lo deja otra vez en el portapapeles y lo sube arriba", pb.string(forType: .string) == "dos\nlíneas" && clips.items.map(\.title) == ["dos líneas", "uno"] && clips.just != nil)
+                let img = NSImage(size: NSSize(width: 40, height: 30), flipped: false) { r in NSColor.systemTeal.setFill(); r.fill(); return true }
+                pb.clearContents(); pb.setData(img.tiffRepresentation, forType: .tiff); clips.tick(pb)
+                pb.clearContents(); pb.writeObjects([URL(fileURLWithPath: "/tmp/Informe 2027.pdf") as NSURL]); clips.tick(pb)
+                check("copiado: también imágenes y archivos", clips.items.count == 4 && clips.items[0].title == "Informe 2027.pdf" && clips.items[1].thumb != nil && clips.items[1].title == L("Imagen"))
+                for i in 0..<40 { pb.clearContents(); pb.setString("texto \(i)", forType: .string); clips.tick(pb) }
+                check("copiado: no guarda más de treinta, y un texto enorme tampoco", clips.items.count == Clips.most && { pb.clearContents(); pb.setString(String(repeating: "a", count: Clips.longest + 1), forType: .string); clips.tick(pb); return clips.items.first?.title == "texto 39" }())
+                check("copiado: empieza apagado", !newUser.clips && !oldUser.clips)
+                let dir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["NOX_HOME"] ?? NSTemporaryDirectory()).appendingPathComponent("capturas-prueba")
+                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                for n in ["captura.png", "foto.png", "notas.txt"] { try? Data([1, 2, 3]).write(to: dir.appendingPathComponent(n)) }
+                for n in ["captura.png", "notas.txt"] { _ = [UInt8(1)].withUnsafeBytes { setxattr(dir.appendingPathComponent(n).path, "com.apple.metadata:kMDItemIsScreenCapture", $0.baseAddress, 1, 0, 0) } }
+                check("capturas: solo las imágenes que macOS marca como captura", Clips.recent(in: dir)?.map(\.url.lastPathComponent) == ["captura.png"] && Clips.recent(in: dir.appendingPathComponent("no-existe")) == nil)
+                try? FileManager.default.removeItem(at: dir)
+            }
             (app.save.low, app.save.buds, app.save.cheer, mac.minutesLeft, app.save.outfit) = keepMoments
             (Day.shared.events, app.save.hello, app.save.morning, app.save.morningDay) = keepDay
             ch.on = false
@@ -765,6 +892,8 @@ enum Dev {
             check("con el panel abierto, espera", app.toast == nil)
             app.open = false; app.second(); check("y sale al cerrarlo", app.toast?.title == "C")
             app.toast = nil
+            // Aquí se prueba el turno de los avisos: la campana de los recordatorios tiene sus propias pruebas.
+            let bell = app.save.remind; app.save.remind = false; Charge.shared.on = false
             let a = Reminder(text: "uno", date: Date().addingTimeInterval(-1)), b = Reminder(text: "dos", date: Date().addingTimeInterval(-1))
             app.save.reminders = [a, b]; app.second(); check("dos recordatorios a la vez: sale el primero", app.toast?.text == "uno")
             check("sin confirmar, no se borran", app.save.reminders.count == 2)
@@ -772,6 +901,7 @@ enum Dev {
             check("al darlo por hecho se borra y sale el otro", app.save.reminders.map(\.text) == ["dos"] && app.toast?.text == "dos")
             let next = app.toast; app.toast = nil; next?.closed?(); app.second()
             check("cerrarlo con la equis también lo quita", app.save.reminders.isEmpty && app.toast == nil)
+            app.save.remind = bell
 
             let cfg = HookTarget.claude.settings
             func json() -> NSDictionary? { (try? Data(contentsOf: cfg)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? NSDictionary } }

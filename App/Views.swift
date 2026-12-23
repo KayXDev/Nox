@@ -196,6 +196,7 @@ struct ToastView: View {
 }
 
 struct OpenView: View {
+    @ObservedObject var week = Week.shared
     @ObservedObject var morning = Morning.shared
     @ObservedObject var welcome = Welcome.shared
     @ObservedObject var app = NoxApp.shared
@@ -219,7 +220,7 @@ struct OpenView: View {
     }
     private func button(_ t: Tab) -> some View {
         let on = app.tab == t && agents.asks.isEmpty && !app.dragging
-        return Button { app.tab = t; app.game = nil; Morning.shared.open = false } label: {
+        return Button { app.tab = t; app.game = nil; Morning.shared.open = false; Week.shared.open = false } label: {
             Image(systemName: t.icon).font(.system(size: 13, weight: .medium)).foregroundStyle(on ? .white : soft)
                 .frame(width: 30, height: 24)
                 .background { if on { Capsule().fill(hex(0x2A2B32)).matchedGeometryEffect(id: "pastilla", in: pills) } }
@@ -228,7 +229,7 @@ struct OpenView: View {
     }
     @ViewBuilder private var screen: some View {
         switch app.tab {
-        case .home: ZStack { if welcome.open { WelcomeView().transition(.soft(y: 10)) } else if morning.open { MorningView().transition(.soft(y: 10)) } else { HomeView().transition(.soft(y: 10)) } }.animation(Ease.smooth, value: morning.open).animation(Ease.smooth, value: welcome.open)
+        case .home: ZStack { if welcome.open { WelcomeView().transition(.soft(y: 10)) } else if morning.open { MorningView().transition(.soft(y: 10)) } else if week.open { WeekView().transition(.soft(y: 10)) } else { HomeView().transition(.soft(y: 10)) } }.animation(Ease.smooth, value: morning.open).animation(Ease.smooth, value: week.open).animation(Ease.smooth, value: welcome.open)
         case .chat: ChatView()
         case .agents: AgentsView()
         case .day: DayView()
@@ -654,7 +655,7 @@ struct AgentsView: View {
                                         Text("−\(s.minus)").foregroundStyle(hex(0xFF9C94)).font(.system(size: 11.5)).monospacedDigit()
                                     }
                                     if s.id != target, agents.canReply(s) { IconButton(icon: "arrowshape.turn.up.left", label: "Responder a \(s.project)", size: 12) { agents.replying = s.id } }
-                                    IconButton(icon: "arrow.up.forward.app", label: "Ir a \(s.place.name)", size: 12) { agents.openTerminal(s) }
+                                    IconButton(icon: "arrow.up.forward.app", label: [.done, .idle, .error].contains(s.state) ? "Ir a \(s.place.name) y quitarla de la lista" : "Ir a \(s.place.name)", size: 12) { agents.openTerminal(s) }
                                     IconButton(icon: "xmark", label: "Quitar de la lista. Vuelve cuando le escribas", size: 11) { agents.dismiss([s.id]) }
                                 }
                                 VStack(alignment: .leading, spacing: 5) { ForEach(s.steps.suffix(agents.shown.count > 1 ? 3 : seen == nil ? 5 : 8)) { st in
@@ -732,29 +733,89 @@ struct Zone: View {
 
 struct FilesView: View {
     @ObservedObject var files = Files.shared
+    @ObservedObject var clips = Clips.shared
     @ObservedObject var app = NoxApp.shared
+    private static let sides = ["A mano", "Copiado", "Capturas"]
+    private func hint(_ s: String) -> some View { Text(verbatim: s).font(.system(size: 12)).foregroundStyle(soft).fixedSize(horizontal: false, vertical: true) }
+    /// Los archivos que has soltado en el notch.
+    @ViewBuilder private var hand: some View {
+        if files.shelf.isEmpty {
+            hint(L("Arrastra archivos hasta el notch para guardarlos aquí, preguntar por ellos o dárselos de comer."))
+            Spacer(minLength: 0)
+        } else {
+            ScrollView {
+                VStack(spacing: 5) { ForEach(files.shelf, id: \.self) { u in
+                    HStack(spacing: 8) {
+                        Image(nsImage: NSWorkspace.shared.icon(forFile: u.path)).resizable().frame(width: 22, height: 22)
+                        Text(u.lastPathComponent).font(.system(size: 12.5)).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 0)
+                        IconButton(icon: "xmark", label: "Quitar de aquí", size: 10) { files.forget(u) }
+                    }.contentShape(Rectangle()).onDrag { NSItemProvider(contentsOf: u) ?? NSItemProvider() }.onTapGesture(count: 2) { NSWorkspace.shared.open(u) }.transition(.soft(x: -24, scale: 1))
+                } }.animation(Ease.smooth, value: files.shelf)
+            }
+        }
+    }
+    /// Lo último que has copiado: un clic lo deja otra vez listo para pegar.
+    @ViewBuilder private var copied: some View {
+        if !app.save.clips {
+            hint(L("Nox puede guardar lo último que copias para recuperarlo con un clic. Se queda en la memoria del Mac: no se escribe en disco ni se envía a nadie, y lo que copian los gestores de contraseñas no se guarda."))
+            Spacer(minLength: 0)
+            Button("Activar") { app.save.clips = true }.buttonStyle(Pill(main: true))
+        } else if !clips.note.isEmpty { hint(clips.note); Spacer(minLength: 0) }
+        else if clips.items.isEmpty { hint(L("Copia algo y aparecerá aquí. Un clic lo deja otra vez listo para pegar.")); Spacer(minLength: 0) }
+        else {
+            ScrollView {
+                VStack(spacing: 3) { ForEach(clips.items) { c in
+                    let again = clips.just == c.id.uuidString
+                    HStack(spacing: 8) {
+                        if let t = c.thumb, !again { Image(nsImage: t).resizable().aspectRatio(contentMode: .fill).frame(width: 22, height: 22).clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous)) }
+                        else { Image(systemName: again ? "checkmark" : c.icon).font(.system(size: 11, weight: .medium)).foregroundStyle(again ? hex(0x4CC38A) : soft).frame(width: 22, height: 22).background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(raised)) }
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(verbatim: c.title).font(.system(size: 12.5)).lineLimit(1).truncationMode(.tail)
+                            Text(verbatim: again ? L("Copiado") : [c.from, Clips.ago(c.at, now: app.now)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.system(size: 10)).foregroundStyle(again ? hex(0x4CC38A) : faint).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        IconButton(icon: "xmark", label: "Quitar de aquí", size: 10) { clips.remove(c) }
+                    }.contentShape(Rectangle()).onTapGesture { clips.copy(c) }.onDrag { clips.provider(c) }.help("Clic para copiarlo otra vez; también puedes arrastrarlo").transition(.soft(x: -24, scale: 1))
+                    .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+                } }.animation(Ease.smooth, value: clips.items.map(\.id))
+            }
+        }
+    }
+    /// Tus últimas capturas de pantalla.
+    @ViewBuilder private var captured: some View {
+        if !clips.shotNote.isEmpty { hint(clips.shotNote); Spacer(minLength: 0) } else {
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 3), spacing: 5) { ForEach(clips.shots) { s in
+                    ZStack {
+                        raised
+                        if let t = clips.thumbs[s.id] { Image(nsImage: t).resizable().aspectRatio(contentMode: .fill) }
+                        if clips.just == s.id { Color.black.opacity(0.6); Label("Copiada", systemImage: "checkmark").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(hex(0x4CC38A)) }
+                    }
+                    .frame(maxWidth: .infinity).frame(height: 46).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous)).contentShape(Rectangle())
+                    .onTapGesture(count: 2) { NSWorkspace.shared.open(s.url) }.onTapGesture { clips.copy(s) }.onDrag { NSItemProvider(contentsOf: s.url) ?? NSItemProvider() }
+                    .help("Clic para copiarla, doble clic para abrirla; también puedes arrastrarla").accessibilityLabel(L("Captura, \(Clips.ago(s.date, now: app.now))")).accessibilityAddTraits(.isButton)
+                } }
+            }
+        }
+    }
     var body: some View {
         HStack(spacing: 8) {
             Card {
                 VStack(alignment: .leading, spacing: 9) {
-                    Text("A mano").font(.system(size: 13, weight: .semibold))
-                    if files.shelf.isEmpty {
-                        Text("Arrastra archivos hasta el notch para guardarlos aquí, preguntar por ellos o dárselos de comer.").font(.system(size: 12)).foregroundStyle(soft).fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                    } else {
-                        ScrollView {
-                            VStack(spacing: 5) { ForEach(files.shelf, id: \.self) { u in
-                                HStack(spacing: 8) {
-                                    Image(nsImage: NSWorkspace.shared.icon(forFile: u.path)).resizable().frame(width: 22, height: 22)
-                                    Text(u.lastPathComponent).font(.system(size: 12.5)).lineLimit(1).truncationMode(.middle)
-                                    Spacer(minLength: 0)
-                                    IconButton(icon: "xmark", label: "Quitar de aquí", size: 10) { files.forget(u) }
-                                }.contentShape(Rectangle()).onDrag { NSItemProvider(contentsOf: u) ?? NSItemProvider() }.onTapGesture(count: 2) { NSWorkspace.shared.open(u) }.transition(.soft(x: -24, scale: 1))
-                            } }.animation(Ease.smooth, value: files.shelf)
+                    HStack(spacing: 11) {
+                        ForEach(0..<3, id: \.self) { i in
+                            Button { clips.side = i } label: { Text(L(Self.sides[i])).font(.system(size: 13, weight: .semibold)).foregroundStyle(clips.side == i ? Color.white : faint).contentShape(Rectangle()) }
+                                .buttonStyle(Press()).accessibilityAddTraits(clips.side == i ? .isSelected : [])
                         }
-                    }
+                        Spacer(minLength: 0)
+                        if clips.side == 1, app.save.clips, !clips.items.isEmpty { IconButton(icon: "trash", label: "Olvidar todo lo copiado", size: 11) { clips.clear() } }
+                        if clips.side == 2 { IconButton(icon: "arrow.clockwise", label: "Volver a mirar", size: 11) { clips.loadShots() } }
+                    }.frame(height: 20)
+                    if clips.side == 1 { copied } else if clips.side == 2 { captured } else { hand }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
+            .task(id: clips.side) { if clips.side == 2 { clips.loadShots() } }
             Card {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Descargas").font(.system(size: 13, weight: .semibold))
@@ -815,7 +876,11 @@ struct CaveView: View {
                         Text(([Skin.find(app.save.skin).name] + on).map { L($0) }.joined(separator: ", ")).font(.system(size: 11.5)).foregroundStyle(soft).lineLimit(2)
                     }
                     Spacer(minLength: 0)
-                    Text(week).font(.system(size: 11)).foregroundStyle(soft).fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .center, spacing: 8) {
+                        Text(week).font(.system(size: 11)).foregroundStyle(soft).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Button("Tu semana") { Week.shared.show() }.buttonStyle(Pill()).help("Lo que habéis hecho estos siete días, con una gráfica por día")
+                    }
                 }.transition(.soft(y: 10))
                 }
             }.animation(Ease.smooth, value: closet.open)

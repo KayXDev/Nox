@@ -438,9 +438,11 @@ final class Agents: ObservableObject {
         let gone = sessions.filter { $0.updated < old && $0.state != .waiting && ears[$0.id] == nil }.map(\.id)
         if !gone.isEmpty { gone.forEach { drafts[$0] = nil; queued[$0] = nil }; sessions.removeAll { gone.contains($0.id) } }
     }
-    func openTerminal(_ s: AgentSession) {
+    /// Te lleva a la terminal de la sesión. Si ya había terminado, además la quita de la lista: ya la tienes delante, y vuelve sola cuando le escribas.
+    func openTerminal(_ s: AgentSession, go: ((TermPlace) -> Void)? = nil) {
         if !pinned { NoxApp.shared.close() }
-        Jump.go(s.place)
+        if let go { go(s.place) } else { Jump.go(s.place) }
+        if let now = sessions.first(where: { $0.id == s.id }), [.done, .idle, .error].contains(now.state) { dismiss([s.id]) }
     }
     /// «En la terminal»: deja la decisión allí y te lleva hasta ella.
     func hand(_ ask: Ask) {

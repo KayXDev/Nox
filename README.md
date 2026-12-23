@@ -47,7 +47,9 @@ It is a native Swift app with no dependencies, no account and no server of its o
 | **Any Mac, notch or not** | On a screen without a notch (an iMac, a Mac mini, an older MacBook, an external display) Nox sits in the middle of the menu bar as a small tab, the whole bar, or nothing until you move the pointer up. It notices by itself; with several screens you choose which one it lives on. |
 | **A hello when you open the lid** | Open your MacBook (or wake your Mac) and Nox drops out of the notch, waves and tells you one useful thing: your next event today, how long you were away, or the battery level. A sun by day, a moon at night. In the morning it steps aside for the day summary. |
 | **Plugging in** | Plug in your Mac and a bolt of lightning crosses the notch and strikes Nox while the battery level counts up, with the charger's wattage and the time left when macOS knows them. Prefer something else? Choose liquid energy, a quiet glow around the notch, or nothing at all in Settings. |
-| **Small moments** | Three more scenes play in the notch, each with a switch in Settings. When the battery runs low, Nox droops, the bar drains to what is left and it asks to be plugged in. When Bluetooth headphones connect, a pair drops onto its ears and it dances over an equalizer with their name. When a coding agent finishes, Nox jumps under a burst of confetti, a tick draws itself, and you see the project, the lines changed and the last thing the agent said. If something is already in front, you get the usual notice instead. |
+| **Small moments** | Seven more scenes play in the notch, each with a switch in Settings → Moments. Low battery: Nox droops and the bar drains to what is left. Headphones connect: a pair drops onto its ears and it dances over an equalizer. A display connects: a monitor draws itself and lights up with its name and resolution. An agent finishes: confetti, a tick, the project, the lines changed and its last words. A reminder comes due: a bell rings with what you wrote, then the notice with its button. A download finishes: the file lands with its name and size, and a tap shows it in Finder (off until you turn it on). The end of the day: the sun sets and Nox tells you what you got done. If something is already in front, you get the usual notice instead. |
+| **Your week** | On Sunday evening Nox sums up the last seven days: agent tasks, focus time, chat questions, dictations, permissions and files, each with a bar per day and the change from the week before. Open it any time from the cave. It is built on your Mac from Nox's own counters, with no AI. |
+| **Clipboard and screenshots** | In Files, **Copied** keeps the last 30 things you copied (text, images, files): one click puts one back on the clipboard, or drag it out. **Screenshots** shows your latest ones to copy, open or drag. The clipboard history is off until you turn it on and lives in memory only. |
 | **Full-screen friendly** | Over a full-screen app or game, opening Nox and pressing its buttons does not take the keyboard away from it. |
 | **Updates** | Nox tells you when there is a new version and installs it with one click. |
 | **A pet, too** | Nox levels up, eats, hunts fireflies and brings things back. Dress it with 16 colors and 28 accessories, up to seven at a time. |
@@ -74,6 +76,10 @@ It is a native Swift app with no dependencies, no account and no server of its o
 <tr>
 <td><img src="Assets/done.gif" alt="Nox jumps under falling confetti while a green tick draws itself next to the project name, the lines changed and the agent's last message"><br><b>An agent finishes.</b> Confetti, the project and what it said.</td>
 <td><img src="Assets/headphones.gif" alt="A pair of headphones drops onto Nox, which starts dancing next to the name AirPods Pro and a moving equalizer"><br><b>Headphones connect.</b> Nox puts them on and dances.</td>
+</tr>
+<tr>
+<td><img src="Assets/week.png" alt="The weekly summary: agent tasks, focus time, chat questions, dictations, permissions and files, each with a small bar chart of the last seven days"><br><b>Your week.</b> What you and your agents got done, day by day.</td>
+<td><img src="Assets/clipboard.png" alt="The Copied list in Files: a terminal command, a link, an image, a PDF and an address, each with the app it came from and how long ago"><br><b>Copied.</b> The last things you copied, one click away.</td>
 </tr>
 </table>
 
@@ -185,6 +191,9 @@ All of them are optional: without one, only the feature next to it stops working
 - So that it can act for you, each chat message also carries the current time, your Nox reminders and what is playing. Your calendar for a day, your Mac's status or what your agents are doing are only sent when your question needs them.
 - When the chat searches the web, the search is run by Claude: through Claude Code with your plan, or through Anthropic's API if you use a key (there it is off until you turn it on, because each search is billed). Nox itself fetches no pages. You can turn it off in Settings, and it never runs while a file is attached.
 - To notice headphones connecting, Nox reads the name of the current sound output from macOS. It does not open the microphone or talk to the device.
+- The clipboard history is off until you turn it on. It is kept in memory only: never written to disk, never sent to a model, gone when Nox quits. Anything a password manager marks as concealed or transient is skipped.
+- Screenshots are read from your screenshots folder only when you open that list; macOS asks for access to the folder the first time.
+- The download scene is off by default. Turned on, Nox lists your Downloads folder every few seconds to see new files; it reads names and sizes, never contents.
 - Mail rules only mark messages as read or flag them. Nox never sends, moves or deletes mail.
 - With Telegram connected, your bot receives the project name, the agent and what happened (finished, failed, waiting), never code or what the agent wrote. The token is kept in the Keychain.
 - To look for new versions, Nox asks GitHub for the latest release of this repository. It only installs a `Nox.dmg` from these releases that is signed like the copy you already have.
@@ -260,10 +269,10 @@ NOX_HOME=$D NOX_CLAUDE_SETTINGS=$D/s.json $N --tour "$D/tour.mp4"              #
 
 | Path | Contents |
 |---|---|
-| `App/Island.swift`, `Views.swift`, `Welcome.swift`, `Motion.swift`, `Charge.swift` | The notch window, its screens, the first-launch welcome, its transitions, the plug-in animations and the hello when you open the lid |
+| `App/Island.swift`, `Views.swift`, `Welcome.swift`, `Motion.swift`, `Charge.swift` | The notch window, its screens, the first-launch welcome, its transitions, and the scenes that play in the notch (plugging in, the hello, the small moments) |
 | `App/Character.swift`, `Closet.swift`, `Loop.swift` | Nox itself, drawn in code with no image files, and its wardrobe |
 | `App/Agents.swift`, `Diff.swift`, `Talk.swift`, `Terminal.swift`, `Codex.swift` | Agent sessions, live code changes, replies, new tasks and plan usage |
-| `App/Chat.swift`, `Skills.swift`, `Llm.swift`, `Carry.swift`, `Memory.swift`, `Morning.swift` | Chat with Claude and other models, what the chat can do for you, a window as context, session search and the morning summary |
+| `App/Chat.swift`, `Skills.swift`, `Llm.swift`, `Carry.swift`, `Memory.swift`, `Morning.swift` | Chat with Claude and other models, what the chat can do for you, a window as context, session search, and the morning and weekly summaries |
 | `App/Voice.swift`, `Ear.swift`, `Words.swift` | Dictation, call notes, the wake word and the dictionary |
 | `App/Mac.swift`, `Month.swift`, `Music.swift`, `Services.swift`, `Telegram.swift` | System, calendar, files, music, Mail, GitHub and Telegram |
 | `App/Model.swift`, `Settings.swift`, `Permits.swift`, `Keys.swift` | State, settings, permissions and shortcuts |

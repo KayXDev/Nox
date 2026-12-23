@@ -34,6 +34,14 @@ struct Save: Codable {
     var screen = ""
     var words: [Swap] = [], wakeHeard: [String] = [], ear = false, aloud = true, voice = ""
     var morning = true, morningHour = 7, morningDay = "", morningAt: Date? = nil
+    /// El resumen de la semana, los domingos por la tarde. `weekDay`: el domingo del último que se avisó.
+    var weekly = true, weekDay = ""
+    /// Guardar lo último que copias. Empieza apagado: leer el portapapeles es cosa tuya decidirlo.
+    var clips = false
+    /// Más escenas: un recordatorio que vence, una pantalla que se conecta y la despedida al final de la jornada.
+    var remind = true, screens = true, dayEnd = true, dayEndHour = 19, dayEndDay = ""
+    /// Avisar cuando termina una descarga. Apagado de entrada: para saberlo hay que mirar tu carpeta de Descargas, y macOS pide permiso.
+    var downloads = false
     var chatKey = Combo.chat, voiceKey = Combo.voice, chatOff = false, voiceOff = false
     var updates = true, updateAsked: Date? = nil, updateSeen = ""
     /// Qué se hace con lo dictado antes de pegarlo: "" (lo que diga `polish`), "tal", "pulir", "traducir" o "prompt".
@@ -318,7 +326,7 @@ final class NoxApp: ObservableObject {
         // Dictando en el chat, cerrar también suelta el micrófono.
         if listening, !Dictation.shared.floating { Dictation.shared.finish() }
         Agents.shared.pinned = false; Agents.shared.picked = nil; Closet.shared.open = false
-        Morning.shared.open = false; Memory.shared.open = false; Memory.shared.picked = nil; WordBook.shared.open = false; WordBook.shared.clear()
+        Morning.shared.open = false; Week.shared.open = false; Memory.shared.open = false; Memory.shared.picked = nil; WordBook.shared.open = false; WordBook.shared.clear()
         Speaker.shared.stop(); Ear.shared.release()
         open = false; peek = false; game = nil; Island.shared.unfocus(); Island.shared.settle()
     }
@@ -330,6 +338,7 @@ final class NoxApp: ObservableObject {
         if open || hunting || Recorder.shared.on || t.timeIntervalSince(now) >= 20 || Int(t.timeIntervalSince1970) / 60 != Int(now.timeIntervalSince1970) / 60 { now = t }
         if flash != nil, t > flashEnd { flash = nil }
         turn(t); Ear.shared.tick()
+        if save.clips { Clips.shared.tick() }
         if let end = save.focusEnd, t >= end { finishHunt() }
         if game != nil {
             if t >= gameEnd, let g = game {
@@ -342,8 +351,9 @@ final class NoxApp: ObservableObject {
         for r in save.reminders where r.date <= t && !rung.contains(r.id) {
             rung.insert(r.id)
             let done = { self.save.reminders.removeAll { $0.id == r.id } }
+            // Con sitio, primero suena la campana; el aviso con su botón sale en cuanto acaba.
+            if save.remind, Charge.shared.free { Charge.shared.remind(r.text, at: r.date, sound: true) } else { Sound.play(.alert) }
             say(Toast(title: "Recordatorio", text: r.text, mood: .alert, button: "Hecho", action: { done(); self.save.fruit += 1; self.gain(2) }, closed: done, seconds: 60))
-            Sound.play(.alert)
         }
         if dirty { dirty = false; save.lastSeen = t; dirty = false; Store.write(save) }
     }
@@ -365,7 +375,8 @@ final class NoxApp: ObservableObject {
         Day.shared.check()
         Agents.shared.prune()
         if save.ear { Ear.shared.sync() }
-        Morning.shared.check()
+        Morning.shared.check(); Week.shared.check(); Week.shared.goodbye()
+        if save.downloads { Files.shared.watch() }
         GitHub.shared.tick()
     }
     func flushSave() { save.lastSeen = Date(); Store.write(save) }
