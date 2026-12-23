@@ -1289,6 +1289,8 @@ enum Dev {
         guard ProcessInfo.processInfo.environment["NOX_HOME"] != nil else { print("Falta NOX_HOME"); exit(2) }
         let app = NoxApp.shared, panel = Island.shared.panel
         app.save.sound = false; app.save.openOnHover = false; Island.shared.fakeMouse = CGPoint(x: 300, y: 200); Island.shared.fullScreenOverride = false; Island.shared.start()
+        // El cursor de mentira está lejos mientras los clics simulados caen dentro: sin esto, cada clic parecería un menú desplegado.
+        Island.shared.menuOverride = false
         let left = (Island.panelSize.width - 640) / 2
         // Tu ratón de verdad también llega a la ventana y cortaría los clics simulados: aquí solo pasan los nuestros.
         var real = 0
@@ -1343,6 +1345,12 @@ enum Dev {
             await click(603, 67); check("chincheta", agents.pinned)
             app.listening = false; try? await Task.sleep(for: .milliseconds(1300)); check("con chincheta no se cierra solo", app.open)
             await click(603, 67); try? await Task.sleep(for: .milliseconds(900)); check("sin ella, se cierra al estar lejos el cursor", !app.open)
+            // Un menú desplegado: el cursor sale de la isla para elegir, y el panel aguanta.
+            app.show(.agents); app.listening = false; Island.shared.menuOverride = true; try? await Task.sleep(for: .milliseconds(1300))
+            check("con un menú desplegado no se cierra aunque el cursor esté fuera", app.open)
+            Island.shared.menuOverride = false; try? await Task.sleep(for: .milliseconds(800)); let grace = app.open
+            try? await Task.sleep(for: .milliseconds(1700))
+            check("al cerrar el menú da un momento para volver, y luego se cierra como siempre", grace && !app.open)
             // Responder y tarea nueva, con el teclado de verdad.
             func keysIn(_ t: String) async {
                 for c in t { if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: String(c), charactersIgnoringModifiers: String(c), isARepeat: false, keyCode: c == "\r" ? 36 : 0) { panel.sendEvent(e) } }

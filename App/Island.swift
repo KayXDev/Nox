@@ -41,6 +41,10 @@ final class Island {
     private var app: NoxApp { .shared }
     private var screen: NSScreen?
     private var outsideSince: Date?
+    var menuOverride: Bool?         // solo en pruebas
+    private var menuAt = Date.distantPast
+    /// ¿Hay un menú desplegado? Mientras dura, el bucle de eventos va en modo de seguimiento.
+    private var menuOpen: Bool { menuOverride ?? (RunLoop.main.currentMode == .eventTracking) }
     private var hoverSince: Date?
     private var releasedSince: Date?
     private var timers: [Timer] = []
@@ -178,7 +182,9 @@ final class Island {
         } else {
             hoverSince = nil; hoverBlocked = false
             if app.peek { app.peek = false }
-            if app.open, !sticky {
+            // Para elegir en un menú el cursor sale de la isla: eso no es irse. Y al cerrarlo se le da un momento para volver.
+            if menuOpen { menuAt = Date() }
+            if app.open, !sticky, Date().timeIntervalSince(menuAt) > 1.5 {
                 if outsideSince == nil { outsideSince = Date() }
                 if Date().timeIntervalSince(outsideSince!) > 0.45 { app.close(); outsideSince = nil }
             } else { outsideSince = nil }
@@ -188,6 +194,7 @@ final class Island {
         app.dragging || !Agents.shared.asks.isEmpty || app.listening || app.game != nil || (app.tab == .home && Welcome.shared.open)
             || (app.tab == .agents && (Agents.shared.pinned || Agents.shared.writing || (NewTask.shared.open && !(NewTask.shared.draft.isEmpty && NewTask.shared.files.isEmpty)))) || (app.tab == .voice && (Recorder.shared.on || Recorder.shared.busy)) || (app.tab == .mail && !Mailbox.shared.working.isEmpty)
             || (app.tab == .day && !Day.shared.draft.isEmpty)
+            || (app.tab == .agents && NewTask.shared.open && NewTask.shared.cloning != nil)
             || (app.tab == .home && Morning.shared.telling) || (app.tab == .agents && Memory.shared.open && !Memory.shared.query.isEmpty) || (app.tab == .voice && !(WordBook.shared.say + WordBook.shared.write).isEmpty)
             || Ear.shared.holding
             || (app.tab == .chat && (Chat.shared.busy || !Chat.shared.draft.isEmpty || !Chat.shared.files.isEmpty))
