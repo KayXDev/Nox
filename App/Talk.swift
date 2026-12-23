@@ -9,6 +9,50 @@ struct Project: Identifiable, Hashable {
     var name: String { (path as NSString).lastPathComponent }
 }
 
+/// Un repositorio tuyo de GitHub y, si ya lo tienes en este Mac, dónde.
+struct Repo: Identifiable, Hashable {
+    let full: String            // «dueño/nombre»
+    var local: String? = nil
+    var id: String { full }
+    var name: String { String(full.split(separator: "/").last ?? "") }
+    var key: String { full.lowercased() }       // GitHub no distingue mayúsculas
+    static func valid(_ s: String) -> Bool { !s.isEmpty && !s.hasPrefix(".") && !s.hasPrefix("-") && s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0)) } }
+    /// «dueño/nombre», en minúsculas, a partir de la dirección de un remoto: https://github.com/a/b.git o git@github.com:a/b.git
+    static func slug(_ remote: String) -> String? {
+        let t = remote.trimmingCharacters(in: .whitespaces)
+        guard let r = t.range(of: "github.com", options: .caseInsensitive) else { return nil }
+        var rest = String(t[r.upperBound...].drop { $0 == ":" || $0 == "/" })
+        while rest.hasSuffix("/") { rest.removeLast() }
+        if rest.hasSuffix(".git") { rest.removeLast(4) }
+        let parts = rest.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        return parts.count == 2 && parts.allSatisfy(valid) ? rest.lowercased() : nil
+    }
+    /// De qué repo de GitHub es una carpeta, según el remoto «origin» de su .git/config.
+    static func origin(of dir: String) -> String? {
+        guard let cfg = try? String(contentsOfFile: dir + "/.git/config", encoding: .utf8) else { return nil }
+        var mine = false
+        for line in cfg.split(whereSeparator: \.isNewline) {
+            let l = line.trimmingCharacters(in: .whitespaces)
+            if l.hasPrefix("[") { mine = l.replacingOccurrences(of: " ", with: "") == "[remote\"origin\"]" }
+            else if mine, l.hasPrefix("url"), let eq = l.firstIndex(of: "=") { return slug(String(l[l.index(after: eq)...])) }
+        }
+        return nil
+    }
+    /// Lo que devuelve «gh repo list --json nameWithOwner,pushedAt», con lo tocado más recientemente primero.
+    static func parse(_ d: Data) -> [Repo] {
+        let rows = (try? JSONSerialization.jsonObject(with: d)) as? [[String: Any]] ?? []
+        return rows.compactMap { r -> (String, String)? in
+            guard let full = r["nameWithOwner"] as? String, slug("github.com/" + full) != nil else { return nil }
+            return (full, r["pushedAt"] as? String ?? "")
+        }.sorted { $0.1 > $1.1 }.map { Repo(full: $0.0) }
+    }
+    /// Dónde se baja: «base/nombre»; si ya hay otra cosa con ese nombre, «base/dueño-nombre».
+    static func place(_ r: Repo, in base: String) -> String {
+        let plain = base + "/" + r.name
+        return FileManager.default.fileExists(atPath: plain) ? base + "/" + r.full.replacingOccurrences(of: "/", with: "-") : plain
+    }
+}
+
 /// Carpetas donde has usado Claude Code hace poco. De su historial solo se lee la ruta de la carpeta.
 enum Projects {
     static var root: URL {
@@ -61,6 +105,20 @@ final class NewTask: ObservableObject {
     @Published var open = false
     @Published var files: [String] = []
     private var picked = false          // la carpeta la elegiste tú
+    @Published var repos: [Repo] = []
+    @Published var cloning: String?     // el repo que se está bajando
+    @Published var note = ""            // lo que haya fallado al bajarlo
+    // En pruebas se cambian, para no tocar la red ni abrir ventanas.
+    var tool: (String, [String]) async throws -> Data = { try await runTool($0, $1, limit: 600) }
+    var gh = GitHub.path
+    var askFolder: () -> String? = {
+        let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
+        p.prompt = L("Elegir"); p.message = L("Elige la carpeta donde guardar los repos que clones desde Nox")
+        NSApp.activate(ignoringOtherApps: true)
+        let ok = p.runModal() == .OK
+        NoxApp.shared.show(.agents)
+        return ok ? p.url?.path : nil
+    }
     var launch: (URL) -> Bool = { NSWorkspace.shared.open($0) }     // en pruebas se cambia, para no abrir nada
     static let limit = 5000
 
@@ -71,6 +129,54 @@ final class NewTask: ObservableObject {
             // Lo elegido a mano se conserva aunque no salga en el historial.
             list = found + (project.map { p in found.contains(p) ? [] : [p] } ?? [])
             if project == nil { project = list.first }
+            loadRepos()
+        }
+    }
+    /// Tus repos de GitHub, con tu propia sesión de gh. Solo si tienes GitHub conectado en Nox.
+    func loadRepos() {
+        guard NoxApp.shared.save.github, !demoData, let gh else { return }
+        Task {
+            guard let d = try? await tool(gh, ["repo", "list", "--limit", "40", "--json", "nameWithOwner,pushedAt"]) else { return }
+            let have = locals()
+            repos = Repo.parse(d).map { var r = $0; r.local = have[r.key]; return r }
+        }
+    }
+    /// Los que ya están en el Mac: las carpetas recientes cuyo remoto es de GitHub y los que haya bajado Nox.
+    func locals() -> [String: String] {
+        var out: [String: String] = [:]
+        for (full, path) in NoxApp.shared.save.clones where Repo.origin(of: path) == full.lowercased() { out[full.lowercased()] = path }
+        for p in list { if let s = Repo.origin(of: p.path) { out[s] = p.path } }
+        return out
+    }
+    private func use(_ path: String, for r: Repo) {
+        let p = Project(path: path)
+        if !list.contains(p) { list.insert(p, at: 0) }
+        if let i = repos.firstIndex(where: { $0.key == r.key }) { repos[i].local = path }
+        choose(p)
+    }
+    /// Elegir un repo: si ya lo tienes, se usa su carpeta; si no, se clona primero donde digas.
+    func pick(_ r: Repo) {
+        note = ""
+        if let p = r.local ?? locals()[r.key] { use(p, for: r); return }
+        guard cloning == nil, let gh else { return }
+        let app = NoxApp.shared
+        var dir: ObjCBool = false
+        if app.save.cloneDir.isEmpty || !FileManager.default.fileExists(atPath: app.save.cloneDir, isDirectory: &dir) || !dir.boolValue {
+            guard let base = askFolder() else { return }
+            app.save.cloneDir = base
+        }
+        let dest = Repo.place(r, in: app.save.cloneDir), plain = app.save.cloneDir + "/" + r.name
+        // Puede que ya esté ahí de otra vez.
+        for old in [plain, dest] where Repo.origin(of: old) == r.key { app.save.clones[r.full] = old; use(old, for: r); return }
+        guard !FileManager.default.fileExists(atPath: dest) else { note = L("Ya hay otra carpeta llamada \((dest as NSString).lastPathComponent) ahí. Elígela a mano con el clip."); return }
+        cloning = r.full
+        Task {
+            defer { cloning = nil }
+            do {
+                _ = try await tool(gh, ["repo", "clone", r.full, dest])
+                app.save.clones[r.full] = dest
+                use(dest, for: r)
+            } catch { note = L("No pude clonar \(r.full): \(String(error.localizedDescription.prefix(120)))") }
         }
     }
     func browse() {
@@ -95,6 +201,8 @@ final class NewTask: ObservableObject {
         if list.count < 2 { show() }
     }
     func choose(_ p: Project) { project = p; picked = true }
+    /// Deja de dar por elegida a mano la carpeta: la siguiente que llegue con un archivo vuelve a mandar.
+    func release() { picked = false }
     private static func inside(_ f: String, _ dir: String) -> Bool { f.hasPrefix(dir.hasSuffix("/") ? dir : dir + "/") }
     /// La raíz del repositorio que contiene el archivo o, si no hay, su carpeta.
     static func home(of f: String) -> String {
@@ -130,6 +238,7 @@ final class NewTask: ObservableObject {
     func start() {
         if Dictation.shared.phase != .off { Dictation.shared.cancel() }
         let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines), app = NoxApp.shared
+        guard cloning == nil else { note = L("Espera a que termine de clonarse."); return }
         guard !typed.isEmpty, let project else { return }
         let text = Self.message(typed, files, in: project)
         guard text.count <= Self.limit else { app.say(Toast(title: "Es demasiado largo", text: "Caben \(Self.limit) letras y llevas \(text.count).", mood: .alert)); return }
@@ -186,6 +295,7 @@ struct ReplyField: View {
 
 struct TaskView: View {
     @ObservedObject var task = NewTask.shared
+    @ObservedObject var app = NoxApp.shared
     var body: some View {
         Card {
             VStack(alignment: .leading, spacing: 10) {
@@ -193,6 +303,13 @@ struct TaskView: View {
                     Text("Tarea nueva en").font(.system(size: 14, weight: .semibold))
                     Menu {
                         ForEach(task.list) { p in Button(L(p.name)) { task.choose(p) } }
+                        // Tus repos de GitHub: los que ya tienes en el Mac se abren tal cual; los demás se clonan al elegirlos.
+                        if !task.repos.isEmpty {
+                            Divider()
+                            Menu("GitHub") { ForEach(task.repos) { r in Button { task.pick(r) } label: { Label(r.full, systemImage: r.local != nil ? "folder" : "arrow.down.circle") } } }
+                        } else if GitHub.path != nil, !app.save.github {
+                            Divider(); Button("Ver mis repos de GitHub") { GitHub.shared.connect(); task.loadRepos() }
+                        }
                         Divider(); Button("Elegir archivos o carpeta…") { task.browse() }
                     } label: { Text(L(task.project?.name ?? "elige una carpeta")).font(.system(size: 13, weight: .medium)) }.menuStyle(.borderlessButton).fixedSize().help(L(task.project?.path ?? ""))
                     Spacer()
@@ -211,7 +328,13 @@ struct TaskView: View {
                         } }
                     }.transition(.soft(y: 6, scale: 1))
                 }
-                Text(L(NewTask.place == .terminal ? "Se abre una terminal con todo escrito. Pulsa Intro allí para empezar." : "Se abre la app de Claude con todo escrito. Pulsa Intro allí para empezar.")).font(.system(size: 11.5)).foregroundStyle(soft)
+                if let repo = task.cloning {
+                    HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Clonando \(repo)…").font(.system(size: 11.5)).foregroundStyle(soft) }
+                } else if !task.note.isEmpty {
+                    Text(verbatim: task.note).font(.system(size: 11.5)).foregroundStyle(hex(0xFFB4AB)).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(L(NewTask.place == .terminal ? "Se abre una terminal con todo escrito. Pulsa Intro allí para empezar." : "Se abre la app de Claude con todo escrito. Pulsa Intro allí para empezar.")).font(.system(size: 11.5)).foregroundStyle(soft)
+                }
                 Spacer(minLength: 0)
             }.animation(Ease.smooth, value: task.files)
         }

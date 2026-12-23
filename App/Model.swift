@@ -38,6 +38,8 @@ struct Save: Codable {
     var weekly = true, weekDay = ""
     /// Guardar lo último que copias. Empieza apagado: leer el portapapeles es cosa tuya decidirlo.
     var clips = false
+    /// Los repos de GitHub que has clonado desde «Tarea nueva» («dueño/nombre» → carpeta) y la carpeta donde se guardan.
+    var clones: [String: String] = [:], cloneDir = ""
     /// Más escenas: un recordatorio que vence, una pantalla que se conecta y la despedida al final de la jornada.
     var remind = true, screens = true, dayEnd = true, dayEndHour = 19, dayEndDay = ""
     /// Avisar cuando termina una descarga. Apagado de entrada: para saberlo hay que mirar tu carpeta de Descargas, y macOS pide permiso.

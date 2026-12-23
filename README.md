@@ -32,7 +32,7 @@ It is a native Swift app with no dependencies, no account and no server of its o
 |---|---|
 | **Coding agents** | Follow the steps, changes, plans and questions of your Claude Code, Codex, Gemini CLI, Cursor, Copilot CLI, Antigravity, Hermes, Muse Code, OpenCode and Amp sessions. Answer Claude Code and Codex permission requests without leaving what you are doing, and see how much of your Codex plan you have used. |
 | **Live code** | While an agent edits, see the lines it adds and removes, whether it uses its own tools or a shell command. Pin the panel to keep it open. |
-| **Reply and start tasks** | Reply to a Claude Code session or prepare a new task in one of your projects, or on files you drop on the notch. Nothing is sent until you press Return. |
+| **Reply and start tasks** | Reply to a Claude Code session or prepare a new task in one of your projects, in one of your GitHub repos, or on files you drop on the notch. A repo you already have on the Mac opens as it is; one you do not is cloned first, into the folder you choose. Nothing is sent until you press Return. |
 | **Session search** | Search everything you have discussed with Claude Code, by words or with a question, and continue that session in Claude or VS Code. |
 | **Chat** | Talk to Claude with your own plan through Claude Code or with an API key, or pick OpenAI, Gemini, DeepSeek or a local model in Ollama or LM Studio. Keys stay in the Keychain. It reads text, PDF, Word documents and images, and it can act for you: reminders, your day, music, volume, opening apps and pages, focus sessions. With Claude it also searches the web when a question needs something current, and lists the pages it used under the answer. |
 | **A window as context** | Drag Nox from the home screen onto any window to attach a picture of it to the chat. |
@@ -197,7 +197,7 @@ All of them are optional: without one, only the feature next to it stops working
 - Mail rules only mark messages as read or flag them. Nox never sends, moves or deletes mail.
 - With Telegram connected, your bot receives the project name, the agent and what happened (finished, failed, waiting), never code or what the agent wrote. The token is kept in the Keychain.
 - To look for new versions, Nox asks GitHub for the latest release of this repository. It only installs a `Nox.dmg` from these releases that is signed like the copy you already have.
-- GitHub is read through your own `gh` session.
+- GitHub is read through your own `gh` session: your pull requests and, for new tasks, the names of your repos. A repo is cloned only when you pick it, with `gh`, into the folder you chose.
 
 ## FAQ
 

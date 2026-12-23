@@ -261,8 +261,10 @@ enum Dev {
             }),
             ("05f-en-cola", { agents.drafts["b"] = "y revisa los enlaces"; agents.say("b"); agents.replying = "b"; agents.sessions.removeFirst() }),
             ("05g-tarea-nueva", { agents.replying = nil; agents.sessions = []; NewTask.shared.project = Project(path: "/proyectos/mi-tienda"); NewTask.shared.draft = "Añade un buscador a la portada y pruébalo"; NewTask.shared.files = ["/proyectos/mi-tienda/portada.html", "/proyectos/mi-tienda/src/buscar.ts"]; NewTask.shared.open = true }),
+            ("05g2-tarea-clonando", { NewTask.shared.cloning = "ana/mi-tienda" }),
+            ("05g3-tarea-fallo", { NewTask.shared.cloning = nil; NewTask.shared.note = L("No pude clonar \("ana/mi-tienda"): \("sin conexión")") }),
             ("05h-responder-con-codigo", {
-                NewTask.shared.open = false; NewTask.shared.draft = ""; NewTask.shared.files = []; var a = session; a.live = true; var c = Change(call: "1", path: "/x/envio.ts", raw: Diff.compare("", "export const gratis = 3\n")); c.state = .done; a.changes = [c]; agents.sessions = [a]; agents.drafts = [:]
+                NewTask.shared.open = false; NewTask.shared.draft = ""; NewTask.shared.files = []; NewTask.shared.note = ""; var a = session; a.live = true; var c = Change(call: "1", path: "/x/envio.ts", raw: Diff.compare("", "export const gratis = 3\n")); c.state = .done; a.changes = [c]; agents.sessions = [a]; agents.drafts = [:]
             }),
             ("05i-lista", {
                 var a = session; a.live = true; a.state = .done; a.last = "He cambiado el IVA y las 14 pruebas pasan."; var b = AgentSession(id: "b", agent: "Claude Code", project: "blog", cwd: "/x", state: .done); b.last = "Enlaces revisados."
@@ -839,6 +841,33 @@ enum Dev {
             let q = u.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?.queryItems ?? []
             check("el enlace lleva carpeta y texto intactos", q.first { $0.name == "folder" }?.value == "/a b/ñ" && q.first { $0.name == "q" }?.value == text && u?.absoluteString.contains("+") == false && u?.absoluteString.hasPrefix("claude://code/new?") == true)
         }
+        // Repos de GitHub en «Tarea nueva»
+        do {
+            check("repos: saca dueño y nombre de cualquier dirección de GitHub, y no se fía de las raras", Repo.slug("https://github.com/KayXDev/Nox.git") == "kayxdev/nox" && Repo.slug("git@github.com:a/b") == "a/b" && Repo.slug("https://github.com/a/b/") == "a/b"
+                  && Repo.slug("https://gitlab.com/a/b") == nil && Repo.slug("https://github.com/a/b/c") == nil && Repo.slug("git@github.com:../x") == nil && Repo.slug("https://github.com/a/-rf") == nil)
+            let fm = FileManager.default, base = Store.home.appendingPathComponent("clones"), mine = base.appendingPathComponent("web")
+            try? fm.createDirectory(at: mine.appendingPathComponent(".git"), withIntermediateDirectories: true)
+            try? "[core]\n\tbare = false\n[remote \"upstream\"]\n\turl = https://github.com/otro/web.git\n[remote \"origin\"]\n\turl = git@github.com:Ana/Web.git\n\tfetch = +refs/heads/*\n".write(to: mine.appendingPathComponent(".git/config"), atomically: true, encoding: .utf8)
+            check("repos: sabe de qué repo es una carpeta por su remoto origin", Repo.origin(of: mine.path) == "ana/web" && Repo.origin(of: base.path) == nil)
+            let listed = Repo.parse(Data(#"[{"nameWithOwner":"ana/viejo","pushedAt":"2025-01-01T00:00:00Z"},{"nameWithOwner":"Ana/Web","pushedAt":"2026-12-01T00:00:00Z"},{"nameWithOwner":"../malo","pushedAt":"2026-12-02T00:00:00Z"},{"sin":"nombre"}]"#.utf8))
+            check("repos: lee la lista de gh, lo más reciente primero, y descarta nombres que no valen", listed.map(\.full) == ["Ana/Web", "ana/viejo"])
+            check("repos: se baja a «base/nombre»; si ya hay algo con ese nombre, a «base/dueño-nombre»", Repo.place(Repo(full: "ana/nuevo"), in: base.path) == base.path + "/nuevo" && Repo.place(Repo(full: "otro/web"), in: base.path) == base.path + "/otro-web")
+            final class Count { var n = 0 }
+            let t = NewTask.shared, app = NoxApp.shared, n = Count(), keep = (t.list, t.project, app.save.clones, app.save.cloneDir, t.repos, t.gh), oldTool = t.tool, oldAsk = t.askFolder
+            t.tool = { _, _ in n.n += 1; return Data() }; t.askFolder = { n.n += 100; return nil }; t.gh = "/usr/bin/true"
+            t.list = [Project(path: mine.path)]; app.save.clones = [:]; app.save.cloneDir = base.path; t.repos = listed
+            t.pick(listed[0])
+            check("repos: uno que ya tienes en el Mac se abre tal cual, sin clonar nada", t.project?.path == mine.path && n.n == 0 && t.cloning == nil && t.repos[0].local == mine.path)
+            t.list = []; t.project = nil; t.pick(Repo(full: "Ana/Web"))
+            check("repos: si ya estaba bajado en tu carpeta de repos, lo encuentra", t.project?.path.lowercased() == mine.path.lowercased() && app.save.clones["Ana/Web"]?.lowercased() == mine.path.lowercased() && n.n == 0)
+            try? fm.createDirectory(at: base.appendingPathComponent("otro-web"), withIntermediateDirectories: true)
+            t.project = nil; t.pick(Repo(full: "otro/web"))
+            check("repos: si la carpeta donde iría está ocupada por otra cosa, lo dice y no pisa nada", t.project == nil && !t.note.isEmpty && n.n == 0 && t.cloning == nil)
+            app.save.cloneDir = ""; t.note = ""; t.pick(Repo(full: "ana/nuevo"))
+            check("repos: la primera vez pregunta dónde guardarlos, y si cancelas no hace nada", n.n == 100 && t.cloning == nil && t.project == nil && app.save.cloneDir.isEmpty)
+            (t.list, t.project, app.save.clones, app.save.cloneDir, t.repos, t.gh) = keep; t.tool = oldTool; t.askFolder = oldAsk; t.note = ""; t.release()
+            try? fm.removeItem(at: base)
+        }
         // Archivos sueltos en una tarea
         do {
             let fm = FileManager.default, repo = Store.home.appendingPathComponent("repo"), src = repo.appendingPathComponent("src"), other = Store.home.appendingPathComponent("sueltos")
@@ -1190,6 +1219,29 @@ enum Dev {
             func time(_ n: String, _ id: String) async -> Int { let s = Date(); await sh(n, id, session: "gran"); return Int(Date().timeIntervalSince(s) * 1000) - 40 }
             let first = await time("PreToolUse", "g1"), post = await time("PostToolUse", "g1"), next = await time("PreToolUse", "g2")
             check("con 3500 archivos: primera vez \(first) ms, después \(next) ms antes y \(post) ms al acabar", first < 2500 && next < 400 && post < 400)
+            // Clonar un repo desde «Tarea nueva», con un gh de mentira: nada sale a la red.
+            do {
+                final class Seen { var args: [String] = [] }
+                let t = NewTask.shared, app = NoxApp.shared, base = Store.home.appendingPathComponent("clones-prueba").path, seen = Seen()
+                try? FileManager.default.createDirectory(atPath: base, withIntermediateDirectories: true)
+                t.gh = "/usr/bin/true"; t.launch = { _ in true }
+                t.tool = { _, a in
+                    seen.args = a; try? await Task.sleep(for: .milliseconds(120))
+                    try? FileManager.default.createDirectory(atPath: a[3] + "/.git", withIntermediateDirectories: true)
+                    try? "[remote \"origin\"]\n\turl = https://github.com/ana/nuevo.git\n".write(toFile: a[3] + "/.git/config", atomically: true, encoding: .utf8)
+                    return Data()
+                }
+                app.save.cloneDir = base; app.save.clones = [:]; t.list = []; t.project = nil; t.repos = [Repo(full: "ana/nuevo")]
+                t.pick(t.repos[0]); let busy = t.cloning == "ana/nuevo"
+                t.draft = "hola"; t.start(); let blocked = !t.note.isEmpty && t.draft == "hola"
+                for _ in 0..<150 where t.cloning != nil { try? await Task.sleep(for: .milliseconds(20)) }
+                check("repos: al elegir uno que no tienes lo clona en tu carpeta y lo deja elegido", busy && seen.args == ["repo", "clone", "ana/nuevo", base + "/nuevo"] && t.project?.path == base + "/nuevo" && app.save.clones["ana/nuevo"] == base + "/nuevo" && t.repos[0].local == base + "/nuevo")
+                check("repos: mientras se clona no deja lanzar la tarea en otra carpeta", blocked)
+                t.tool = { _, _ in throw ChatError("sin red") }; t.project = nil; t.note = ""; t.pick(Repo(full: "ana/otro"))
+                for _ in 0..<150 where t.cloning != nil { try? await Task.sleep(for: .milliseconds(20)) }
+                check("repos: si falla el clonado lo dice y no cambia de carpeta", t.project == nil && t.note.contains("ana/otro") && t.cloning == nil && app.save.clones["ana/otro"] == nil)
+                t.draft = ""; t.note = ""
+            }
             agents.server.stop(); print(bad == 0 ? "Todo bien" : "\(bad) fallos"); exit(bad == 0 ? 0 : 1)
         }
     }

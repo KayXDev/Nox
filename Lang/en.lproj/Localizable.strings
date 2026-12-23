@@ -387,6 +387,8 @@
 "Clave guardada en el Llavero." = "Key saved in the Keychain.";
 "Clic para copiarla, doble clic para abrirla; también puedes arrastrarla" = "Click to copy it, double-click to open it; you can also drag it";
 "Clic para copiarlo otra vez; también puedes arrastrarlo" = "Click to copy it again; you can also drag it";
+"Clonando %@…" = "Cloning %@…";
+"Clonando %lld…" = "Cloning %lld…";
 "Coloretes" = "Rosy cheeks";
 "Comer" = "Eat";
 "Comida" = "Food";
@@ -502,6 +504,7 @@
 "Elegir archivos o carpeta" = "Choose files or folder";
 "Elegir archivos o carpeta…" = "Choose files or folder…";
 "Elige archivos sueltos o una carpeta entera" = "Choose individual files or a whole folder";
+"Elige la carpeta donde guardar los repos que clones desde Nox" = "Choose the folder where repos you clone from Nox are kept";
 "Elige un correo" = "Pick an email";
 "Empezar" = "Get started";
 "Empieza en %@ min" = "Starts in %@ min";
@@ -546,6 +549,7 @@
 "Eso no parece un token de bot. Tiene números, dos puntos y una clave larga." = "That doesn't look like a bot token. It has numbers, a colon and a long key.";
 "Espacio" = "Space";
 "Espalda" = "Back";
+"Espera a que termine de clonarse." = "Wait for the clone to finish.";
 "Espera tu permiso" = "Waiting for your permission";
 "Espera un momento" = "Wait a moment";
 "Esta semana no hay nada apuntado." = "Nothing logged this week.";
@@ -801,6 +805,10 @@
 "No pude abrir el micrófono." = "I couldn't open the microphone.";
 "No pude abrir esa sesión" = "I couldn't open that session";
 "No pude bajar el archivo." = "I couldn't download the file.";
+"No pude clonar %@: %@" = "I could not clone %@: %@";
+"No pude clonar %@: %lld" = "I could not clone %@: %lld";
+"No pude clonar %lld: %@" = "I could not clone %lld: %@";
+"No pude clonar %lld: %lld" = "I could not clone %lld: %lld";
 "No pude con eso" = "I couldn't do that";
 "No pude consultar GitHub. Prueba más tarde." = "I couldn't check GitHub. Try again later.";
 "No pude copiar nox-hook." = "I couldn't copy nox-hook.";
@@ -1199,6 +1207,7 @@
 "Ver el reproductor" = "View the player";
 "Ver este cambio" = "View this change";
 "Ver la bienvenida" = "Show the welcome";
+"Ver mis repos de GitHub" = "Show my GitHub repos";
 "Ver plan" = "View plan";
 "Ver tu día" = "View your day";
 "Verlas ahora" = "See them now";
@@ -1224,6 +1233,8 @@
 "Vuelve en %lld minutos. A por ello." = "Back in %lld minutes. Go for it.";
 "Vídeos" = "Videos";
 "Ya estoy de caza. Puedes hacerme volver desde Inicio." = "I'm already out hunting. You can call me back from Home.";
+"Ya hay otra carpeta llamada %@ ahí. Elígela a mano con el clip." = "There is already another folder called %@ there. Pick it by hand with the paperclip.";
+"Ya hay otra carpeta llamada %lld ahí. Elígela a mano con el clip." = "There is already another folder called %lld there. Pick it by hand with the paperclip.";
 "Ya hay un archivo %@ de %@ que no es de Nox, así que no lo he tocado." = "There's already a %@ file for %@ that isn't Nox's, so I haven't touched it.";
 "Ya hay un archivo %@ de %lld que no es de Nox, así que no lo he tocado." = "There's already a %@ file for %lld that isn't Nox's, so I haven't touched it.";
 "Ya hay un archivo %lld de %@ que no es de Nox, así que no lo he tocado." = "There's already a %lld file for %@ that isn't Nox's, so I haven't touched it.";
