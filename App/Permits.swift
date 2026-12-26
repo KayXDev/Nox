@@ -65,6 +65,7 @@ final class Permits: ObservableObject {
 
 struct PermitsSection: View {
     @ObservedObject var m = Permits.shared
+    var titled = true       // en su propia página el título ya está arriba
     var body: some View {
         Section {
             ForEach(Permits.Kind.allCases) { k in
@@ -83,7 +84,7 @@ struct PermitsSection: View {
                 }
             }
             if !m.tried.isEmpty { Button("Reabrir Nox") { Permits.reopen() } }
-        } header: { Text("Permisos") } footer: { Text("Todos son opcionales: sin uno, solo deja de funcionar lo que pone al lado.") }
+        } header: { if titled { Text("Permisos") } } footer: { Text("Todos son opcionales: sin uno, solo deja de funcionar lo que pone al lado.") }
         .task { while !Task.isCancelled { if SettingsWindow.visible { m.refresh() }; try? await Task.sleep(for: .seconds(1.5)) } }
     }
 }

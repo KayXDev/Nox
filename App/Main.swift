@@ -364,23 +364,24 @@ enum Dev {
     }
     private static func sheet(_ out: URL) {
         Permits.shared.state = [.mic: .yes, .paste: .no, .screen: .no, .calendar: .ask, .terminal: .yes, .mail: .later]; Permits.shared.tried = [.paste]
-        let v = NSHostingView(rootView: SettingsView()), w = NSWindow(contentRect: CGRect(x: -3000, y: 0, width: 500, height: 680), styleMask: .titled, backing: .buffered, defer: false)
+        let v = NSHostingView(rootView: SettingsView()), w = NSWindow(contentRect: CGRect(x: -3000, y: 0, width: 790, height: 600), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+        w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true
         w.contentView = v; w.orderFrontRegardless(); RunLoop.main.run(until: Date().addingTimeInterval(0.6))
-        if let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent("18-ajustes.png")) }
-        // Y el resto, página a página, para revisar también lo de abajo.
-        func scroller(_ x: NSView) -> NSScrollView? { (x as? NSScrollView) ?? x.subviews.lazy.compactMap { scroller($0) }.first }
-        if let sv = scroller(v), let doc = sv.documentView {
-            var y = sv.contentView.bounds.height - 60, n = 2
-            while y < doc.frame.height - 60, n < 9 {
-                sv.contentView.scroll(to: CGPoint(x: 0, y: min(y, doc.frame.height - sv.contentView.bounds.height))); sv.reflectScrolledClipView(sv.contentView); RunLoop.main.run(until: Date().addingTimeInterval(0.35))
-                if let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent("18-ajustes-\(n).png")) }
-                y += sv.contentView.bounds.height - 60; n += 1
+        func shot(_ name: String) { if let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent(name)) } }
+        // Una captura por página y, si la página es larga, otra de lo de abajo.
+        func scroller(_ x: NSView) -> NSScrollView? { ((x as? NSScrollView).flatMap { ($0.documentView?.frame.height ?? 0) > 400 || $0.frame.width > 400 ? $0 : nil }) ?? x.subviews.lazy.compactMap { scroller($0) }.first }
+        for page in SettingsView.pages {
+            SettingsModel.shared.page = page.id; RunLoop.main.run(until: Date().addingTimeInterval(0.45))
+            shot("18-ajustes-\(page.id).png")
+            if let sv = scroller(v), let doc = sv.documentView, doc.frame.height > sv.contentView.bounds.height + 40 {
+                sv.contentView.scroll(to: CGPoint(x: 0, y: doc.frame.height - sv.contentView.bounds.height)); sv.reflectScrolledClipView(sv.contentView); RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+                shot("18-ajustes-\(page.id)-abajo.png")
             }
         }
         // El buscador, con algo escrito.
         SettingsModel.shared.query = "telegram"; RunLoop.main.run(until: Date().addingTimeInterval(0.5))
-        if let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent("18-ajustes-busca.png")) }
-        SettingsModel.shared.query = ""
+        shot("18-ajustes-busca.png")
+        SettingsModel.shared.query = ""; SettingsModel.shared.page = "general"
         let moods = LazyVGrid(columns: Array(repeating: GridItem(.fixed(150)), count: 5), spacing: 14) {
             ForEach(Mood.allCases, id: \.self) { m in VStack { Canvas { g, s in NoxArt(t: 2.3, mood: m).draw(g, s) }.frame(width: 120, height: 110); Text(m.rawValue).foregroundStyle(.white) } }
             ForEach([Stage.baby, .young], id: \.self) { st in VStack { Canvas { g, s in NoxArt(t: 2.3, stage: st).draw(g, s) }.frame(width: 120, height: 110); Text(String(describing: st)).foregroundStyle(.white) } }
@@ -815,6 +816,8 @@ enum Dev {
         check("compara versiones por números", Updater.newer("0.10.0", than: "0.9.4") && Updater.newer("0.7.4", than: "0.7.3") && !Updater.newer("0.7.3", than: "0.7.3") && !Updater.newer("0.7", than: "0.7.0") && Updater.newer("1.0", than: "0.99.9"))
         let rel = #"{"tag_name":"v0.8.0","html_url":"https://github.com/KayXDev/Nox/releases/tag/v0.8.0","assets":[{"name":"Nox.dmg","browser_download_url":"https://github.com/KayXDev/Nox/releases/download/v0.8.0/Nox.dmg"}]}"#
         check("lee la versión publicada", Updater.parse(Data(rel.utf8))?.version == "0.8.0")
+        let odd = { (tag: String) in Updater.parse(Data(#"{"tag_name":"\#(tag)","assets":[{"name":"Nox.dmg","browser_download_url":"https://github.com/KayXDev/Nox/releases/download/\#(tag)/Nox.dmg"}]}"#.utf8))?.version }
+        check("actualizar: entiende la versión aunque el nombre lleve un punto de más o le falte la v, y no se fía de otros", odd("v.1.0.1") == "1.0.1" && odd("1.2.0") == "1.2.0" && odd("V2.0") == "2.0" && odd("v1.0.1") == "1.0.1" && odd("beta-1.0") == nil && odd("v1") == nil && odd("v..1.0") == nil)
         check("no acepta descargas de otro sitio", [rel.replacingOccurrences(of: "https://github.com/KayXDev/Nox/releases/download", with: "https://github.com/otro/Nox/releases/download"), rel.replacingOccurrences(of: "https://github.com/KayXDev", with: "https://ejemplo.com/KayXDev"), rel.replacingOccurrences(of: "https://github.com/KayXDev/Nox/releases/download", with: "http://github.com/KayXDev/Nox/releases/download"), rel.replacingOccurrences(of: "\"tag_name\":\"v0.8.0\"", with: "\"tag_name\":\"v0.8.0\",\"prerelease\":true"), rel.replacingOccurrences(of: "v0.8.0\",\"html", with: "v0.8.0; rm\",\"html")].allSatisfy { Updater.parse(Data($0.utf8)) == nil })
         let inApp = TermPlace(["app": Jump.claudeApp, "host": "local_09f5-ab12"])
         check("en la app de Claude va a la sesión exacta", Jump.link(inApp)?.absoluteString == "claude://code/continue?session=local_09f5-ab12" && Jump.link(TermPlace(["app": "com.apple.Terminal", "host": "local_1"])) == nil && Jump.link(TermPlace(["app": Jump.claudeApp])) == nil)

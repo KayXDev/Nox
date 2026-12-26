@@ -33,13 +33,14 @@ final class Updater: ObservableObject {
     /// Lee la respuesta de GitHub. Solo vale un Nox.dmg servido por GitHub desde este repositorio.
     nonisolated static func parse(_ data: Data, local: Bool = false) -> Release? {
         guard let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], o["draft"] as? Bool != true, o["prerelease"] as? Bool != true,
-              let tag = o["tag_name"] as? String, tag.range(of: #"^v?[0-9]+(\.[0-9]+){1,3}$"#, options: .regularExpression) != nil,
+              // El nombre de la versión: «v1.2.3», y también «1.2.3» o «v.1.2.3», que es fácil que se escape al publicarla a mano.
+              let tag = o["tag_name"] as? String, tag.range(of: #"^[vV]?\.?[0-9]+(\.[0-9]+){1,3}$"#, options: .regularExpression) != nil,
               let assets = o["assets"] as? [[String: Any]], let a = assets.first(where: { $0["name"] as? String == "Nox.dmg" }),
               let link = (a["browser_download_url"] as? String).flatMap(URL.init(string:)) else { return nil }
         let page = (o["html_url"] as? String).flatMap(URL.init(string:)) ?? URL(string: "https://github.com/KayXDev/Nox/releases/latest")!
         let fine = link.scheme == "https" && link.host == "github.com" && link.path.hasPrefix("/KayXDev/Nox/releases/download/")
         guard fine || (local && link.isFileURL) else { return nil }
-        return Release(version: tag.hasPrefix("v") ? String(tag.dropFirst()) : tag, dmg: link, page: page.scheme == "https" && page.host == "github.com" ? page : URL(string: "https://github.com/KayXDev/Nox/releases/latest")!)
+        return Release(version: String(tag.drop { !$0.isNumber }), dmg: link, page: page.scheme == "https" && page.host == "github.com" ? page : URL(string: "https://github.com/KayXDev/Nox/releases/latest")!)
     }
     /// La app nueva tiene que estar firmada con el mismo certificado que esta; si no, no se instala sola.
     nonisolated static func sameSigner(_ app: URL) -> Bool {
@@ -68,8 +69,18 @@ final class Updater: ObservableObject {
         app.save.updateAsked = Date()
         var r = URLRequest(url: Self.source, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         r.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept"); r.setValue("Nox", forHTTPHeaderField: "User-Agent")
-        guard let (data, _) = try? await URLSession.shared.data(for: r), let rel = Self.parse(data, local: Self.testing) else {
-            if manual { note = "No pude consultar GitHub. Prueba más tarde." }
+        // Cada fallo dice lo que ha pasado de verdad: sin conexión, GitHub pidiendo calma o una versión que no se entiende.
+        guard let (data, response) = try? await URLSession.shared.data(for: r) else {
+            if manual { note = "No pude conectar con GitHub. Revisa tu conexión y prueba otra vez." }
+            return false
+        }
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 200
+        guard code == 200 else {
+            if manual { note = code == 403 || code == 429 ? "GitHub pide esperar un rato antes de volver a preguntar." : code == 404 ? "Todavía no hay ninguna versión publicada." : "GitHub respondió con un error \(code). Prueba más tarde." }
+            return false
+        }
+        guard let rel = Self.parse(data, local: Self.testing) else {
+            if manual { note = "No entiendo la última versión publicada. Mírala en la página de versiones." }
             return false
         }
         guard Self.newer(rel.version, than: Self.current) else {

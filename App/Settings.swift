@@ -13,6 +13,7 @@ final class SettingsModel: ObservableObject {
     @Published var hasKey = Keychain.has(SettingsModel.account)
     @Published var languages: [(String, String)] = []
     @Published var query = ""           // lo que buscas en los ajustes
+    @Published var page = "general"     // la página que se ve
     @Published var language = Lang.chosen
     static let startLanguage = Lang.chosen
     /// La clave que toca según con quién responda el chat.
@@ -59,23 +60,10 @@ struct SettingsView: View {
     }
     static let words = ["nox nombre sonidos saludar saludo tapa abrir despertar cargador enchufar batería animación rayo esconderse notch pantalla monitor pestaña barra cursor trackpad iniciar sesión descanso general dock idioma language english bienvenida welcome ayuda", "permisos micrófono accesibilidad grabación pantalla calendario terminal mail privacidad automatización", "carpeta datos copias"]
     private func hit(_ words: String) -> Bool { Self.hit(words, m.query) }
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Buscar en los ajustes", text: $m.query).textFieldStyle(.plain)
-                if !m.query.isEmpty { Button { m.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain).accessibilityLabel("Borrar la búsqueda") }
-            }.padding(.horizontal, 10).padding(.vertical, 7).background(RoundedRectangle(cornerRadius: 9).fill(.quaternary.opacity(0.6))).padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 2)
-        Form {
-            if hit(Self.words[0]) { Section("Nox") {
+    @ViewBuilder private var part0: some View {
+            if hit(Self.words[0]) { Section {
                 TextField("Nombre", text: $app.save.name)
                 Toggle("Sonidos", isOn: $app.save.sound)
-                if MacInfo.shared.hasBattery {
-                    Picker("Al enchufar el Mac", selection: $app.save.plug) { ForEach(Charge.all, id: \.id) { Text(L($0.name)).tag($0.id) } }
-                    if app.save.plug != "none" { Button("Probar la animación") { Charge.shared.play(style: app.save.plug, level: MacInfo.shared.battery, sound: true) } }
-                }
-                Toggle("Saludar al abrir el Mac", isOn: $app.save.hello)
-                if app.save.hello { Button("Probar el saludo") { MacInfo.shared.greet(away: 0, force: true) } }
                 if app.hasNotch { Toggle("Esconderse cuando no pasa nada", isOn: $app.save.hideIdle) }
                 else { Picker("Sin notch, cuando no pasa nada", selection: $app.save.flat) { ForEach(Flat.all, id: \.id) { Text(L($0.hint)).tag($0.id) } } }
                 if Island.screens.count > 1 || !app.save.screen.isEmpty {
@@ -97,8 +85,18 @@ struct SettingsView: View {
                 LabeledContent("Cómo funciona \(app.save.name)") { Button("Ver la bienvenida") { Welcome.shared.start(force: true) } }
                 Toggle("Tener a \(app.save.name) en el Dock", isOn: Binding(get: { app.save.dock }, set: { app.save.dock = $0; SettingsWindow.dock() }))
             } }
-            if hit(Self.words[1]) { PermitsSection() }
+    }
+    @ViewBuilder private var part1: some View {
+            if hit(Self.words[1]) { PermitsSection(titled: !m.query.isEmpty) }
+    }
+    @ViewBuilder private var part2: some View {
             if hit("momentos animación animaciones escenas batería baja auriculares airpods cascos agente termina celebrar confeti recordatorio campana pantalla monitor descarga descargas jornada tarde despedida probar") { Section {
+                if MacInfo.shared.hasBattery {
+                    Picker("Al enchufar el Mac", selection: $app.save.plug) { ForEach(Charge.all, id: \.id) { Text(L($0.name)).tag($0.id) } }
+                    if app.save.plug != "none" { Button("Probar la animación") { Charge.shared.play(style: app.save.plug, level: MacInfo.shared.battery, sound: true) } }
+                }
+                Toggle("Saludar al abrir el Mac", isOn: $app.save.hello)
+                if app.save.hello { Button("Probar el saludo") { MacInfo.shared.greet(away: 0, force: true) } }
                 if MacInfo.shared.hasBattery { Toggle("Batería baja", isOn: $app.save.low) }
                 Toggle("Unos auriculares que se conectan", isOn: $app.save.buds)
                 Toggle("Una pantalla que se conecta", isOn: $app.save.screens)
@@ -118,12 +116,16 @@ struct SettingsView: View {
                         Button("Fin de la jornada") { let line = Week.today(app.save.days); Charge.shared.evening(line.isEmpty ? "\(L("Tareas")): 5 · \(L("Foco")): 1 h 20 min" : line, at: Date(), sound: true) }
                     }.fixedSize()
                 }
-            } header: { Text("Momentos") } footer: { Text("Escenas cortas en el notch cuando pasa algo. Si hay otra cosa delante, o con «Reducir movimiento», sale el aviso de siempre. Para saber cuándo termina una descarga, Nox mira tu carpeta de Descargas cada pocos segundos; macOS te pedirá permiso la primera vez.") } }
+            } header: { head("Momentos") } footer: { Text("Escenas cortas en el notch cuando pasa algo. Si hay otra cosa delante, o con «Reducir movimiento», sale el aviso de siempre. Para saber cuándo termina una descarga, Nox mira tu carpeta de Descargas cada pocos segundos; macOS te pedirá permiso la primera vez.") } }
+    }
+    @ViewBuilder private var part3: some View {
             if hit("atajos teclado teclas abrir chat dictar dictado") { Section {
                 ComboRow(title: "Abrir el chat", job: .chat)
                 ComboRow(title: "Dictar en cualquier app", job: .voice)
                 if app.save.chatKey != .chat || app.save.voiceKey != .voice || app.save.chatOff || app.save.voiceOff { Button("Volver a los de siempre") { Keys.shared.reset() } }
-            } header: { Text("Atajos") } footer: { Text("Funcionan desde cualquier app. Pulsa uno para cambiarlo.") } }
+            } header: { head("Atajos") } footer: { Text("Funcionan desde cualquier app. Pulsa uno para cambiarlo.") } }
+    }
+    @ViewBuilder private var part4: some View {
             if hit("agentes claude code codex gemini cursor copilot antigravity hermes muse opencode amp hooks conectar sesiones permisos avisos") { Section {
                 ForEach(HookTarget.all) { t in
                     let on = m.hooked.contains(t.id)
@@ -132,7 +134,9 @@ struct SettingsView: View {
                         HStack { if old { Button("Actualizar…") { m.hooks(t, true) } }; Text(L(on ? "Conectado" : t.present ? "Sin conectar" : "No está en este Mac")).foregroundStyle(.secondary); Button(L(on ? "Desconectar…" : "Conectar…")) { m.hooks(t, !on) }.disabled(!on && !t.present) }
                     } label: { Text(L(t.name)); if old { Text("Actualiza la conexión para poder responder desde el notch.").foregroundStyle(.orange) } }
                 }
-            } header: { Text("Agentes") } footer: { Text("Muestra tus sesiones. En Claude Code y Codex también apruebas permisos desde el notch; en los demás ves qué hacen y te avisa cuando terminan o te esperan. Las copias de tus ajustes quedan en la carpeta de datos de Nox.") } }
+            } header: { head("Agentes") } footer: { Text("Muestra tus sesiones. En Claude Code y Codex también apruebas permisos desde el notch; en los demás ves qué hacen y te avisa cuando terminan o te esperan. Las copias de tus ajustes quedan en la carpeta de datos de Nox.") } }
+    }
+    @ViewBuilder private var part5: some View {
             if hit("chat modelo clave api openai gemini deepseek ollama lm studio claude responde local buscar internet web búsqueda") { Section {
                 Picker("Responde con", selection: Binding(get: { chat.provider }, set: { app.save.provider = $0; m.syncKey(); chat.loadModels() })) {
                     Text("Tu plan de Claude (Claude Code)").tag("cli"); Text("Clave de API de Claude").tag("api")
@@ -157,10 +161,14 @@ struct SettingsView: View {
                         Text(L(chat.provider == "cli" ? "Para noticias, precios o versiones. Va incluido en tu plan." : "Anthropic cobra cada búsqueda aparte: 1 céntimo de dólar, más lo que ocupe lo que encuentra."))
                     }
                 }
-            } header: { Text("Chat") } footer: { Text("Lo que escribes en el chat y los archivos que adjuntas se envían al modelo que elijas; con Ollama o LM Studio no salen de tu Mac. Las claves se guardan en el Llavero. Resúmenes, borradores y el pulido del dictado usan ese mismo modelo. Las órdenes como «abre Safari» se resuelven en tu Mac.") } }
+            } header: { head("Chat") } footer: { Text("Lo que escribes en el chat y los archivos que adjuntas se envían al modelo que elijas; con Ollama o LM Studio no salen de tu Mac. Las claves se guardan en el Llavero. Resúmenes, borradores y el pulido del dictado usan ese mismo modelo. Las órdenes como «abre Safari» se resuelven en tu Mac.") } }
+    }
+    @ViewBuilder private var part6: some View {
             if hit("música musica reproductor suena spotify canción") { Section {
                 Toggle("Mostrar y controlar lo que suena", isOn: Binding(get: { app.save.player }, set: { app.save.player = $0; $0 ? Music.shared.start() : Music.shared.stop() }))
             } header: { Text("Música") } footer: { Text("Funciona con cualquier app, también con el navegador.") } }
+    }
+    @ViewBuilder private var part7: some View {
             if hit("voz dictado dictar idioma traducir prompt pulir palabras frases transcribir") { Section {
                 Picker("Idioma del dictado", selection: $app.save.voiceLocale) {
                     Text("El de tu Mac").tag("")
@@ -173,7 +181,9 @@ struct SettingsView: View {
                 }
                 if app.save.style == "traducir" { Picker("Traducir al", selection: $app.save.voiceInto) { ForEach(Dictation.tongues, id: \.0) { Text(L($0.1)).tag($0.0) } } }
                 Button("Palabras y frases…") { app.show(.voice); WordBook.shared.open = true }
-            } header: { Text("Voz") } footer: { Text("Tu voz se convierte en texto en el Mac, sin conexión, con el modelo de Apple; la primera vez que uses un idioma se descarga. Si lo pules, lo traduces o lo conviertes en prompt, el texto (no el audio) se envía a Claude y tarda unos segundos más. Tus palabras y frases guardadas van tapadas.") } }
+            } header: { head("Voz") } footer: { Text("Tu voz se convierte en texto en el Mac, sin conexión, con el modelo de Apple; la primera vez que uses un idioma se descarga. Si lo pules, lo traduces o lo conviertes en prompt, el texto (no el audio) se envía a Claude y tarda unos segundos más. Tus palabras y frases guardadas van tapadas.") } }
+    }
+    @ViewBuilder private var part8: some View {
             if hit("oye nox escuchar micrófono voz alta hablar voces contestar") { Section {
                 Toggle("Escuchar «Oye \(app.save.name)»", isOn: Binding(get: { app.save.ear }, set: { Ear.shared.toggle($0) }))
                 Toggle("Contestar en voz alta", isOn: $app.save.aloud)
@@ -187,18 +197,26 @@ struct SettingsView: View {
                 }
                 if !app.save.wakeHeard.isEmpty { LabeledContent(L("También respondo a: " + app.save.wakeHeard.map { "«\($0)»" }.joined(separator: ", "))) { Button("Olvidar") { app.save.wakeHeard = [] } } }
             } header: { Text("Oye \(app.save.name)") } footer: { Text("El micrófono del Mac se queda abierto y macOS muestra un punto naranja en la barra de menús. Lo que oye se convierte en texto en el Mac y se olvida; solo lo que dices después de «Oye \(app.save.name)» puede ir a Claude, si es una pregunta. Para una voz mejor: en Ajustes del Sistema, Accesibilidad, Contenido leído, abre «Voz del sistema», entra en gestionar voces y descarga en Español una «mejorada» o «premium»; Nox la usa sola. Las de Siri no sirven: macOS no las presta a otras apps. No escucha con la pantalla apagada ni durante una llamada.") } }
+    }
+    @ViewBuilder private var part9: some View {
             if hit("tu día dia resumen mañana hora agenda semana semanal domingo") { Section {
                 Toggle("Resumen de la semana, los domingos por la tarde", isOn: $app.save.weekly)
                 Toggle("Resumen de la mañana", isOn: $app.save.morning)
                 if app.save.morning { Picker("A partir de las", selection: $app.save.morningHour) { ForEach(5..<12, id: \.self) { Text("\($0):00").tag($0) } } }
-            } header: { Text("Tu día") } footer: { Text("La primera vez que uses el Mac cada mañana. Se prepara en el Mac, sin enviar nada.") } }
+            } header: { head("Tu día") } footer: { Text("La primera vez que uses el Mac cada mañana. Se prepara en el Mac, sin enviar nada.") } }
+    }
+    @ViewBuilder private var part10: some View {
             if hit("portapapeles copiar copiado copias historial pegar capturas pantalla") { Section {
                 Toggle("Guardar lo último que copias", isOn: Binding(get: { app.save.clips }, set: { app.save.clips = $0; if !$0 { Clips.shared.clear() } }))
             } header: { Text("Portapapeles") } footer: { Text("Lo verás en Archivos → Copiado. Se guardan los últimos 30 solo en la memoria: no se escriben en disco, no se envían a ningún modelo y se olvidan al cerrar Nox. Lo que copian los gestores de contraseñas no se guarda.") } }
+    }
+    @ViewBuilder private var part11: some View {
             if hit("conexiones correo mail github pull requests") { Section {
                 Toggle("Correo de la app Mail", isOn: $app.save.mail)
                 Toggle("Pull requests de GitHub", isOn: $app.save.github)
-            } header: { Text("Conexiones") } footer: { Text("Un correo solo se envía a Claude cuando pulsas Resumir o Responder. Nox nunca envía correos por ti.") } }
+            } header: { head("Conexiones") } footer: { Text("Un correo solo se envía a Claude cuando pulsas Resumir o Responder. Nox nunca envía correos por ti.") } }
+    }
+    @ViewBuilder private var part12: some View {
             if hit("telegram avisos bot token notificaciones móvil movil") { Section {
                 if tg.hasToken {
                     Toggle("Avisarme por Telegram", isOn: $app.save.telegram).disabled(app.save.telegramChat == 0)
@@ -210,6 +228,8 @@ struct SettingsView: View {
                 }
                 if !tg.note.isEmpty { Text(L(tg.note)).foregroundStyle(.secondary) }
             } header: { Text("Telegram") } footer: { Text("Crea un bot hablando con @BotFather en Telegram, pega aquí su token y escríbele un mensaje. Te avisa cuando un agente termina, falla o te espera: solo el proyecto, el agente y qué pasa, nunca código ni lo que ha escrito. Los permisos se siguen aprobando en el Mac. El token se guarda en el Llavero.") } }
+    }
+    @ViewBuilder private var part13: some View {
             if hit("versión version actualizar actualizaciones nueva instalar homebrew") { Section {
                 Toggle("Avisarme de versiones nuevas", isOn: $app.save.updates)
                 LabeledContent(L(up.note.isEmpty ? "Tienes la versión \(Updater.current)." : up.note)) {
@@ -217,11 +237,112 @@ struct SettingsView: View {
                     Button("Buscar ahora") { Task { await up.check(manual: true) } }.disabled(up.busy)
                 }
             } header: { Text("Versión") } footer: { Text("Pregunta a GitHub una vez al día si hay una versión nueva. No envía nada tuyo. Al instalarla, comprueba que está firmada como esta.") } }
-            if !m.message.isEmpty { Text(L(m.message)) }
-            if hit(Self.words[2]) { Button("Abrir la carpeta de datos") { NSWorkspace.shared.open(Store.home) } }
-            if !m.query.isEmpty, !(Self.words + Self.sections).contains(where: { hit($0) }) { Text("No hay ningún ajuste con «\(m.query)».").foregroundStyle(.secondary) }
-        }.formStyle(.grouped)
-        }.frame(minWidth: 500, idealWidth: 500, maxWidth: 640, minHeight: 420, idealHeight: 680).background(Color(nsColor: .windowBackgroundColor))
+    }
+    @ViewBuilder private var part15: some View {
+            if hit(Self.words[2]) { Section { LabeledContent("Lo que guarda \(app.save.name)") { Button("Abrir la carpeta de datos") { NSWorkspace.shared.open(Store.home) } } } footer: { Text("Todo lo de \(app.save.name) está en esa carpeta de tu Mac, y en ningún otro sitio.") } }
+    }
+    /// Las páginas de la ventana, como en los Ajustes del iPhone: cada una con su icono de color y sus apartados.
+    struct Page: Identifiable { let id: String, name: String, icon: String, tint: Color, parts: [Int] }
+    static let pages: [Page] = [
+        Page(id: "general", name: "General", icon: "gearshape.fill", tint: Color(nsColor: .systemGray), parts: [0]),
+        Page(id: "moments", name: "Momentos", icon: "sparkles", tint: .pink, parts: [2]),
+        Page(id: "agents", name: "Agentes", icon: "terminal.fill", tint: .green, parts: [4]),
+        Page(id: "chat", name: "Chat", icon: "bubble.left.fill", tint: .blue, parts: [5]),
+        Page(id: "voice", name: "Voz", icon: "waveform", tint: .red, parts: [7, 8]),
+        Page(id: "day", name: "Tu día", icon: "calendar", tint: .orange, parts: [9]),
+        Page(id: "media", name: "Música y portapapeles", icon: "music.note", tint: .purple, parts: [6, 10]),
+        Page(id: "links", name: "Conexiones", icon: "link", tint: .teal, parts: [11, 12]),
+        Page(id: "keys", name: "Atajos", icon: "keyboard.fill", tint: .indigo, parts: [3]),
+        Page(id: "permits", name: "Permisos", icon: "lock.fill", tint: .cyan, parts: [1]),
+        Page(id: "about", name: "Versión y datos", icon: "arrow.down.circle.fill", tint: .mint, parts: [13, 15]),
+    ]
+    static let allParts = pages.flatMap(\.parts)
+    @ViewBuilder private func part(_ n: Int) -> some View {
+        switch n {
+        case 0: part0
+        case 1: part1
+        case 2: part2
+        case 3: part3
+        case 4: part4
+        case 5: part5
+        case 6: part6
+        case 7: part7
+        case 8: part8
+        case 9: part9
+        case 10: part10
+        case 11: part11
+        case 12: part12
+        case 13: part13
+        case 15: part15
+        default: EmptyView()
+        }
+    }
+    /// El título de un apartado. Si es el mismo que el de la página que se ve, sobra: ya está arriba en grande. Buscando sí hace falta, para saber de dónde es cada cosa.
+    @ViewBuilder private func head(_ title: String) -> some View {
+        if !m.query.isEmpty || Self.pages.first(where: { $0.id == m.page })?.name != title { Text(L(title)) }
+    }
+    /// El icono de una página: blanco sobre un cuadrado de color con las esquinas redondas.
+    static func tile(_ icon: String, _ tint: Color, _ side: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: side * 0.27, style: .continuous).fill(tint.gradient).frame(width: side, height: side)
+            .overlay { Image(systemName: icon).font(.system(size: side * 0.5, weight: .semibold)).foregroundStyle(.white) }
+    }
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // Quién es: Nox, tal como lo llevas vestido, con su nivel.
+            HStack(spacing: 10) {
+                Canvas { g, s in NoxArt(t: 2.3, mood: .happy, skin: .find(app.save.skin), outfit: app.save.outfit, stage: app.save.stage, emblem: app.save.emblem, badge: false).draw(g, s) }
+                    .frame(width: 52, height: 43).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: app.save.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                    Text("\(app.save.title) · nivel \(app.save.level)").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }.padding(.horizontal, 4)
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Buscar", text: $m.query).textFieldStyle(.plain)
+                if !m.query.isEmpty { Button { m.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain).accessibilityLabel("Borrar la búsqueda") }
+            }.font(.system(size: 13)).padding(.horizontal, 8).padding(.vertical, 6).background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.quaternary.opacity(0.7)))
+            ScrollView {
+                VStack(spacing: 2) {
+                    ForEach(Self.pages) { p in
+                        let on = m.query.isEmpty && p.id == m.page
+                        Button { m.query = ""; m.page = p.id } label: {
+                            HStack(spacing: 9) {
+                                Self.tile(p.icon, p.tint, 24)
+                                Text(L(p.name)).font(.system(size: 13)).foregroundStyle(on ? Color.white : Color.primary).lineLimit(1)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 7).padding(.vertical, 5)
+                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(on ? Color.accentColor : Color.clear)).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+            }
+            Text(verbatim: "Nox \(Updater.current)").font(.system(size: 10.5)).foregroundStyle(.tertiary).padding(.horizontal, 4)
+        }
+        .padding(.horizontal, 12).padding(.top, 40).padding(.bottom, 12).frame(width: 222).frame(maxHeight: .infinity).background(.regularMaterial)
+    }
+    var body: some View {
+        let searching = !m.query.trimmingCharacters(in: .whitespaces).isEmpty
+        let page = Self.pages.first { $0.id == m.page } ?? Self.pages[0]
+        HStack(spacing: 0) {
+            sidebar
+            Divider()
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 11) {
+                    if searching { Self.tile("magnifyingglass", Color(nsColor: .systemGray), 30) } else { Self.tile(page.icon, page.tint, 30) }
+                    Text(L(searching ? "Resultados" : page.name)).font(.system(size: 21, weight: .bold))
+                    Spacer(minLength: 0)
+                }.padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 2)
+                Form {
+                    ForEach(searching ? Self.allParts : page.parts, id: \.self) { part($0) }
+                    if !m.message.isEmpty { Text(L(m.message)) }
+                    if searching, !(Self.words + Self.sections).contains(where: { hit($0) }) { Text("No hay ningún ajuste con «\(m.query)».").foregroundStyle(.secondary) }
+                }.formStyle(.grouped).id(searching ? "busca" : page.id)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(nsColor: .windowBackgroundColor))
+        }
+        .frame(minWidth: 740, idealWidth: 790, maxWidth: 980, minHeight: 480, idealHeight: 600)
+        .ignoresSafeArea()
     }
     /// Las palabras de cada apartado, para saber si una búsqueda se queda sin nada.
     static let sections = ["atajos teclado teclas abrir chat dictar dictado", "agentes claude code codex gemini cursor copilot antigravity hermes muse opencode amp hooks conectar sesiones permisos avisos", "chat modelo clave api openai gemini deepseek ollama lm studio claude responde local", "música musica reproductor suena spotify canción", "voz dictado dictar idioma traducir prompt pulir palabras frases transcribir", "oye nox escuchar micrófono voz alta hablar voces contestar", "tu día dia resumen mañana hora agenda", "conexiones correo mail github pull requests", "telegram avisos bot token notificaciones móvil movil", "versión version actualizar actualizaciones nueva instalar homebrew"]
@@ -247,9 +368,11 @@ enum SettingsWindow {
     static func drop() { guard let w = window, !w.isVisible else { return }; w.delegate = nil; w.contentView = nil; window = nil }
     static func show() {
         if window == nil {
-            let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 500, height: 680), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-            w.title = L("Ajustes de Nox"); w.isReleasedWhenClosed = false; w.contentView = NSHostingView(rootView: SettingsView()); w.center()
-            w.delegate = watcher; w.setFrameAutosaveName("ajustes")
+            let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 790, height: 600), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+            // El contenido llega hasta arriba, como en los Ajustes del sistema: la barra de título no se pinta aparte.
+            w.title = L("Ajustes de Nox"); w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true; w.isMovableByWindowBackground = true
+            w.isReleasedWhenClosed = false; w.contentView = NSHostingView(rootView: SettingsView()); w.center()
+            w.delegate = watcher; w.setFrameAutosaveName("ajustes-paginas")
             window = w
         }
         SettingsModel.shared.hooked = HookInstaller.connected; SettingsModel.shared.replies = HookInstaller.replies; Permits.shared.refresh()
