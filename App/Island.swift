@@ -59,7 +59,7 @@ final class Island {
     private var timers: [Timer] = []
     private var pet: NSPanel?
 
-    enum Stage { case hidden, tab, closed, toast, charge, dictation, open }
+    enum Stage { case hidden, tab, closed, toast, charge, update, dictation, open }
     var stage: Stage { stage(open: app.open) }
     /// La silueta, que al abrir va un instante por detrás del contenido: primero se monta el panel (lo que cuesta) y, ya montado, la isla crece sin tropiezos.
     var outlineStage: Stage { stage(open: app.open && app.bloom) }
@@ -67,6 +67,7 @@ final class Island {
     func stage(open: Bool) -> Stage {
         if open { return .open }
         if Dictation.shared.floating || Ear.shared.awake { return .dictation }
+        if Updater.shared.phase != .idle { return .update }
         if app.toast != nil { return .toast }
         if Charge.shared.on { return .charge }
         return app.peek || (app.active && !covered) ? .closed : tabbed ? .tab : .hidden
@@ -91,9 +92,9 @@ final class Island {
             else if let ask = Agents.shared.asks.first { body = ask.height }
             else { body = [.home: Welcome.shared.open ? 292 : Morning.shared.open ? 318 : 172, .chat: 318, .agents: Memory.shared.open ? 360 : Agents.shared.watching == nil ? 270 : 340, .day: 316, .files: 226, .cave: Closet.shared.open ? 340 : 268, .music: 184, .voice: 300, .mail: 318, .github: 240][app.tab]! }
             return CGSize(width: Self.openWidth, height: n.height + body + 8)
-        case .toast, .dictation: return CGSize(width: max(450, n.width + 90), height: n.height + 74)
+        case .toast, .dictation, .update: return CGSize(width: max(450, n.width + 90), height: n.height + 74)
         case .charge: return Charge.shared.size(n)
-        case .closed: return CGSize(width: n.width + (app.peek ? 104 : 88), height: n.height + (app.peek ? 5 : 0))
+        case .closed: return CGSize(width: n.width + (app.peek ? 112 : 96), height: n.height + (app.peek ? 5 : 0))
         case .tab: return CGSize(width: Self.tabWidth, height: n.height)
         // Justo detrás del notch; sin notch, sube y desaparece por el borde.
         // Se mete bien adentro, para cruzar el borde con velocidad en vez de frenar justo en él.
@@ -195,7 +196,7 @@ final class Island {
                 let entering = hoverSince == nil
                 if entering { hoverSince = Date(); mind(); if app.save.haptics { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) } }
                 // Con «abrir al pasar» va directo a abierto, sin asomarse antes: dos animaciones seguidas se verían como un tirón.
-                let direct = app.save.openOnHover && !hoverBlocked && app.toast == nil && !Dictation.shared.floating
+                let direct = app.save.openOnHover && !hoverBlocked && app.toast == nil && !Dictation.shared.floating && Updater.shared.phase == .idle
                 if !direct, !app.peek { app.peek = true }
                 if app.toast != nil { hoverSince = Date() }
                 // Abrir al pasar no se queda con el teclado: eso llega al hacer clic dentro.

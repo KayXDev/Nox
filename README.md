@@ -51,7 +51,8 @@ It is a native Swift app with no dependencies, no account and no server of its o
 | **Your week** | On Sunday evening Nox sums up the last seven days: agent tasks, focus time, chat questions, dictations, permissions and files, each with a bar per day and the change from the week before. Open it any time from the cave. It is built on your Mac from Nox's own counters, with no AI. |
 | **Clipboard and screenshots** | In Files, **Copied** keeps the last 30 things you copied (text, images, files): one click puts one back on the clipboard, or drag it out. **Screenshots** shows your latest ones to copy, open or drag. The clipboard history is off until you turn it on and lives in memory only. |
 | **Full-screen friendly** | Over a full-screen app or game, opening Nox and pressing its buttons does not take the keyboard away from it. |
-| **Updates** | Nox tells you when there is a new version and installs it with one click. |
+| **Notch widgets** | Choose what sits on each side of the closed notch in Settings → Widgets: Nox, battery, time, date, weather, processor, memory, what is next today or the music playing. Keep them always visible, or let them appear only when something is happening. |
+| **Updates** | Nox tells you when there is a new version and installs it with one click. While it does, the notch shows the download filling up, megabyte by megabyte, then the install and a green check before Nox reopens. |
 | **A pet, too** | Nox levels up, eats, hunts fireflies and brings things back. Dress it with 16 colors and 28 accessories, up to seven at a time. |
 
 ### See it in action
@@ -196,6 +197,7 @@ All of them are optional: without one, only the feature next to it stops working
 - The download scene is off by default. Turned on, Nox lists your Downloads folder every few seconds to see new files; it reads names and sizes, never contents.
 - Mail rules only mark messages as read or flag them. Nox never sends, moves or deletes mail.
 - With Telegram connected, your bot receives the project name, the agent and what happened (finished, failed, waiting), never code or what the agent wrote. The token is kept in the Keychain.
+- The weather widget is off until you type a city. Nox then asks Open-Meteo, a free service with no account, for that city's current weather every 15 minutes, and only while the widget is on the notch. It sends the city's coordinates rounded to about a kilometre, never your location.
 - To look for new versions, Nox asks GitHub for the latest release of this repository. It only installs a `Nox.dmg` from these releases that is signed like the copy you already have.
 - GitHub is read through your own `gh` session: your pull requests and, for new tasks, the names of your repos. A repo is cloned only when you pick it, with `gh`, into the folder you chose.
 
@@ -275,7 +277,7 @@ NOX_HOME=$D NOX_CLAUDE_SETTINGS=$D/s.json $N --tour "$D/tour.mp4"              #
 | `App/Chat.swift`, `Skills.swift`, `Llm.swift`, `Carry.swift`, `Memory.swift`, `Morning.swift` | Chat with Claude and other models, what the chat can do for you, a window as context, session search, and the morning and weekly summaries |
 | `App/Voice.swift`, `Ear.swift`, `Words.swift` | Dictation, call notes, the wake word and the dictionary |
 | `App/Mac.swift`, `Month.swift`, `Music.swift`, `Services.swift`, `Telegram.swift` | System, calendar, files, music, Mail, GitHub and Telegram |
-| `App/Model.swift`, `Settings.swift`, `Permits.swift`, `Keys.swift` | State, settings, permissions and shortcuts |
+| `App/Model.swift`, `Settings.swift`, `Permits.swift`, `Keys.swift`, `Widgets.swift` | State, settings, permissions, shortcuts and the notch widgets |
 | `App/Main.swift`, `Update.swift` | Startup, menu, updates and the built-in test modes |
 | `App/Lang.swift`, `Lang/` | The interface language: Spanish lives in the code, English in `Lang/en.json` |
 | `Hook/` | `nox-hook`, which carries agent events to Nox over a local socket |

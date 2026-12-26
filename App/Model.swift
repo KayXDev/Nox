@@ -44,6 +44,10 @@ struct Save: Codable {
     var remind = true, screens = true, dayEnd = true, dayEndHour = 19, dayEndDay = ""
     /// Avisar cuando termina una descarga. Apagado de entrada: para saberlo hay que mirar tu carpeta de Descargas, y macOS pide permiso.
     var downloads = false
+    /// Lo que se ve a cada lado del notch cerrado (los id de `Widget`), la ciudad del tiempo y en qué grados.
+    var widgetLeft = "nox", widgetRight = "auto"
+    var place: Weather.Place? = nil
+    var fahrenheit = false
     var chatKey = Combo.chat, voiceKey = Combo.voice, chatOff = false, voiceOff = false
     var updates = true, updateAsked: Date? = nil, updateSeen = ""
     /// Qué se hace con lo dictado antes de pegarlo: "" (lo que diga `polish`), "tal", "pulir", "traducir" o "prompt".
@@ -372,6 +376,7 @@ final class NoxApp: ObservableObject {
     func slow() {
         let mac = MacInfo.shared
         mac.refresh()
+        Weather.shared.tick()
         beats += 1
         if beats % 12 == 0 { save.hunger = max(0.05, save.hunger - 60.0 / 3600 * 0.03) }
         if mac.idle < 120 { activeSeconds += 5 } else if mac.idle > 180 { activeSeconds = 0 }

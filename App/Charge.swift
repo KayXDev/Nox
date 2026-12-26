@@ -1215,7 +1215,8 @@ extension Dev {
                    ("baja", "Batería baja", "Nox se queda sin fuerzas y te pide que lo enchufes"), ("audio", "Auriculares", "Le caen los cascos y baila al compás"),
                    ("hecho", "Un agente termina", "Confeti, el visto y lo último que ha dicho"), ("aviso", "Un recordatorio vence", "Suena la campana con lo que tenías apuntado"),
                    ("pantalla", "Una pantalla se conecta", "Se dibuja, se enciende y Nox la saluda"), ("descarga", "Una descarga termina", "El archivo cae en la isla con su nombre y su tamaño"),
-                   ("tarde", "Fin de la jornada", "Se pone el sol y Nox te cuenta lo que has hecho hoy")]
+                   ("tarde", "Fin de la jornada", "Se pone el sol y Nox te cuenta lo que has hecho hoy"), ("update", "Una versión nueva", "Nox se la come: baja, se instala y vuelve a abrirse"),
+                   ("widgets", "Widgets en el notch", "Elige qué se ve a cada lado: batería, hora, tiempo, procesador…")]
         let hour = Int(env["NOX_HOUR"] ?? "") ?? 9
         Task { @MainActor in
             @MainActor func wait(_ s: Double) async { try? await Task.sleep(for: .milliseconds(Int(s * 1000))) }
@@ -1226,6 +1227,15 @@ extension Dev {
             for (style, title, text) in all where only == style || (only == nil && ["rayo", "liquido", "aurora"].contains(style)) {
                 cap.title = title; cap.text = text; await wait(0.9)
                 marks.append("\(style)\t\(String(format: "%.2f", reel.now))")
+                if style == "update" { Updater.shared.rehearse("1.1.0"); await wait(8.6); continue }
+                if style == "widgets" {
+                    let mac = MacInfo.shared
+                    app.save.hideIdle = false; Weather.shared.stage(Weather.Now(temp: 21.4, code: 1, day: true)); mac.hasBattery = true; mac.battery = 0.82; mac.charging = false; mac.cpu = 0.37; mac.memory = 0.58
+                    for (l, r) in [("nox", "battery"), ("nox", "weather"), ("nox", "clock"), ("weather", "date"), ("nox", "cpu"), ("battery", "memory"), ("nox", "next"), ("nox", "weather")] {
+                        app.save.widgetLeft = l; app.save.widgetRight = r; await wait(1.5)
+                    }
+                    continue
+                }
                 if style == "hola" { charge.greet(title: L(Morning.hello(Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: Date())!)), line: env["NOX_LINE"] ?? L("Próxima cita: \("Design review"), \("10:00")"), hour: hour) }
                 else if style == "baja" { charge.low(level: Double(env["NOX_CHARGE_LEVEL"] ?? "") ?? 0.1, minutes: 24) }
                 else if style == "audio" { charge.buds(env["NOX_LINE"] ?? "AirPods Pro") }

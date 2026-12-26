@@ -14,6 +14,7 @@ final class SettingsModel: ObservableObject {
     @Published var languages: [(String, String)] = []
     @Published var query = ""           // lo que buscas en los ajustes
     @Published var page = "general"     // la página que se ve
+    @Published var city = ""            // la ciudad que escribes para el tiempo
     @Published var language = Lang.chosen
     static let startLanguage = Lang.chosen
     /// La clave que toca según con quién responda el chat.
@@ -52,6 +53,7 @@ struct SettingsView: View {
     @ObservedObject var up = Updater.shared
     @ObservedObject var chat = Chat.shared
     @ObservedObject var tg = Telegram.shared
+    @ObservedObject var weather = Weather.shared
     /// Si un apartado tiene que verse con lo que has escrito en el buscador.
     static func hit(_ words: String, _ query: String) -> Bool {
         func plain(_ s: String) -> String { s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased() }
@@ -113,6 +115,7 @@ struct SettingsView: View {
                         Button("Agente") { Charge.shared.cheer(project: app.save.name, agent: "Claude Code", line: L("Listo: he arreglado el fallo y pasan todas las pruebas."), plus: 128, minus: 34, sound: true) }
                         Button("Recordatorio") { Charge.shared.remind(L("Llamar al dentista para cambiar la cita"), at: Date(), sound: true) }
                         Button("Descarga") { Charge.shared.download(URL(fileURLWithPath: NSHomeDirectory() + "/Downloads/" + L("Informe trimestral.pdf")), size: 48_200_000, sound: true) }
+                        Button("Actualización") { Updater.shared.rehearse() }
                         Button("Fin de la jornada") { let line = Week.today(app.save.days); Charge.shared.evening(line.isEmpty ? "\(L("Tareas")): 5 · \(L("Foco")): 1 h 20 min" : line, at: Date(), sound: true) }
                     }.fixedSize()
                 }
@@ -238,6 +241,33 @@ struct SettingsView: View {
                 }
             } header: { Text("Versión") } footer: { Text("Pregunta a GitHub una vez al día si hay una versión nueva. No envía nada tuyo. Al instalarla, comprueba que está firmada como esta.") } }
     }
+    @ViewBuilder private var part16: some View {
+            if hit("widgets widget notch izquierda derecha lado batería hora reloj tiempo clima procesador memoria fecha música siguiente siempre a la vista visible esconderse") { Section {
+                LabeledContent("Así se ve") { WidgetPreview() }
+                Picker("A la izquierda", selection: $app.save.widgetLeft) { ForEach(Widget.left) { w in Label(w.id == "nox" ? app.save.name : L(w.name), systemImage: w.icon).tag(w.id) } }
+                Picker("A la derecha", selection: $app.save.widgetRight) { ForEach(Widget.right) { w in Label(L(w.name), systemImage: w.icon).tag(w.id) } }
+                if app.hasNotch { Toggle("Siempre a la vista", isOn: Binding(get: { !app.save.hideIdle }, set: { app.save.hideIdle = !$0 })) }
+            } header: { head("En el notch") } footer: { Text("Elige qué se ve a cada lado del notch cuando está cerrado. Con «Siempre a la vista» apagado, solo asoman cuando pasa algo: un agente trabajando, música, una grabación. Una caza o una grabación en marcha se ven siempre a la derecha.") } }
+            if hit("widgets tiempo clima ciudad temperatura grados celsius fahrenheit open-meteo lluvia") { Section {
+                HStack {
+                    TextField("Ciudad", text: $m.city, prompt: Text("Madrid")).onSubmit { Task { await weather.find(m.city) } }
+                    Button(L(weather.busy ? "Buscando…" : "Buscar")) { Task { await weather.find(m.city) } }.disabled(weather.busy || m.city.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                if let p = app.save.place {
+                    LabeledContent(p.name) {
+                        HStack(spacing: 6) {
+                            if let n = weather.now {
+                                Image(systemName: Weather.icon(n.code, day: n.day)).symbolRenderingMode(.multicolor)
+                                Text(verbatim: "\(Weather.degrees(n.temp, fahrenheit: app.save.fahrenheit)) · \(L(Weather.words(n.code)))").foregroundStyle(.secondary)
+                            }
+                            Button("Quitar") { weather.forget() }
+                        }
+                    }
+                    Toggle("En grados Fahrenheit", isOn: $app.save.fahrenheit)
+                }
+                if !weather.note.isEmpty { Text(L(weather.note)).foregroundStyle(.secondary) }
+            } header: { Text("El tiempo") } footer: { Text("Escribe tu ciudad y pon «Tiempo» en un lado del notch. \(app.save.name) le pregunta a Open-Meteo, un servicio gratuito, por el tiempo de esa ciudad cada cuarto de hora, y solo mientras el widget esté puesto. No usa tu ubicación.") } }
+    }
     @ViewBuilder private var part15: some View {
             if hit(Self.words[2]) { Section { LabeledContent("Lo que guarda \(app.save.name)") { Button("Abrir la carpeta de datos") { NSWorkspace.shared.open(Store.home) } } } footer: { Text("Todo lo de \(app.save.name) está en esa carpeta de tu Mac, y en ningún otro sitio.") } }
     }
@@ -246,6 +276,7 @@ struct SettingsView: View {
     static let pages: [Page] = [
         Page(id: "general", name: "General", icon: "gearshape.fill", tint: Color(nsColor: .systemGray), parts: [0]),
         Page(id: "moments", name: "Momentos", icon: "sparkles", tint: .pink, parts: [2]),
+        Page(id: "widgets", name: "Widgets", icon: "square.grid.2x2.fill", tint: .yellow, parts: [16]),
         Page(id: "agents", name: "Agentes", icon: "terminal.fill", tint: .green, parts: [4]),
         Page(id: "chat", name: "Chat", icon: "bubble.left.fill", tint: .blue, parts: [5]),
         Page(id: "voice", name: "Voz", icon: "waveform", tint: .red, parts: [7, 8]),
@@ -274,6 +305,7 @@ struct SettingsView: View {
         case 12: part12
         case 13: part13
         case 15: part15
+        case 16: part16
         default: EmptyView()
         }
     }

@@ -49,6 +49,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if CommandLine.arguments.contains("--reabrir") { Permits.reopen(); return }
         if CommandLine.arguments.contains("--termtest") { Dev.termtest(); return }
         if CommandLine.arguments.contains("--updatetest") { Dev.updatetest(); return }
+        if let i = CommandLine.arguments.firstIndex(of: "--pulltest"), CommandLine.arguments.count > i + 2 { Dev.pulltest(CommandLine.arguments[i + 1], CommandLine.arguments[i + 2]); return }
         if CommandLine.arguments.contains("--dictadotest") { Dev.reworktest(); return }
         if CommandLine.arguments.contains("--idiomas") { Task { let l = await Dictation.languages(); print("\(l.count) idiomas: " + l.map { "\($0.1) [\($0.0)]" }.joined(separator: ", ")); exit(0) }; RunLoop.main.run() }
         // Para probar los idiomas: qué contesta Nox a una orden y cómo queda un texto de la interfaz.
@@ -364,6 +365,7 @@ enum Dev {
     }
     private static func sheet(_ out: URL) {
         Permits.shared.state = [.mic: .yes, .paste: .no, .screen: .no, .calendar: .ask, .terminal: .yes, .mail: .later]; Permits.shared.tried = [.paste]
+        Weather.shared.stage(Weather.Now(temp: 21.4, code: 1, day: true)); NoxApp.shared.save.widgetRight = "weather"
         let v = NSHostingView(rootView: SettingsView()), w = NSWindow(contentRect: CGRect(x: -3000, y: 0, width: 790, height: 600), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
         w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true
         w.contentView = v; w.orderFrontRegardless(); RunLoop.main.run(until: Date().addingTimeInterval(0.6))
@@ -556,7 +558,7 @@ enum Dev {
             let quiet = !app.active
             app.save.flat = "tab"; let tab = isl.stage == .tab && isl.size == CGSize(width: Island.tabWidth, height: 24)
             app.save.flat = "hover"; let hover = isl.stage == .hidden && isl.size.height == 0
-            app.save.flat = "bar"; let bar = isl.stage == .closed && isl.size.width == 268
+            app.save.flat = "bar"; let bar = isl.stage == .closed && isl.size.width == 276
             app.save.flat = "tab"; app.peek = true; let peek = isl.stage == .closed; app.peek = false
             app.hasNotch = true; app.notch = CGSize(width: 200, height: 32); let notch = isl.stage == .hidden && isl.size.height == 22
             app.save.hideIdle = false; let shown = isl.stage == .closed
@@ -823,6 +825,42 @@ enum Dev {
         check("en la app de Claude va a la sesión exacta", Jump.link(inApp)?.absoluteString == "claude://code/continue?session=local_09f5-ab12" && Jump.link(TermPlace(["app": "com.apple.Terminal", "host": "local_1"])) == nil && Jump.link(TermPlace(["app": Jump.claudeApp])) == nil)
         check("solo acepta sesiones de la app con su forma exacta", ["local_1&q=x", "local_", "otra", "local_a b", "local_a/../b"].allSatisfy { TermPlace(["app": Jump.claudeApp, "host": $0]).host.isEmpty })
         check("solo acepta terminales con su forma exacta", TermPlace(["tty": "ttys003"]).tty == "/dev/ttys003" && ["ttys1\" to quit", "ttys1\n", "../x", "console"].allSatisfy { TermPlace(["tty": $0]).tty.isEmpty })
+        // Widgets y el tiempo
+        check("lee el tiempo de ahora", Weather.read(Data(#"{"current":{"time":"2026-12-26T18:15","interval":900,"temperature_2m":9.8,"weather_code":1,"is_day":0}}"#.utf8)) == Weather.Now(temp: 9.8, code: 1, day: false))
+        check("no se cree un tiempo imposible ni una respuesta rota", Weather.read(Data(#"{"current":{"temperature_2m":900,"weather_code":1}}"#.utf8)) == nil && Weather.read(Data("{}".utf8)) == nil && Weather.read(Data("no".utf8)) == nil)
+        let spot = Weather.place(Data(#"{"results":[{"id":1,"name":"Madrid","latitude":40.4165,"longitude":-3.70256,"country":"España"}]}"#.utf8))
+        check("encuentra la ciudad", spot == Weather.Place(name: "Madrid, España", lat: 40.4165, lon: -3.70256) && Weather.place(Data(#"{"generationtime_ms":1}"#.utf8)) == nil && Weather.place(Data(#"{"results":[{"name":"X","latitude":400,"longitude":0}]}"#.utf8)) == nil)
+        let ask = spot.flatMap(Weather.query)
+        check("pregunta por la zona, no por el punto exacto (\(ask?.absoluteString ?? "nada"))", ask?.host == "api.open-meteo.com" && ask?.scheme == "https" && ask?.query?.hasPrefix("latitude=40.42&longitude=-3.70&current=") == true)
+        check("grados sin decimales, en Celsius o Fahrenheit", Weather.degrees(9.8, fahrenheit: false) == "10°" && Weather.degrees(9.8, fahrenheit: true) == "50°" && Weather.degrees(-0.4, fahrenheit: false) == "0°")
+        check("cada código del tiempo tiene su icono, de día y de noche", Weather.icon(0, day: true) == "sun.max.fill" && Weather.icon(0, day: false) == "moon.stars.fill" && Weather.icon(63, day: true) == "cloud.rain.fill" && Weather.icon(96, day: true) == "cloud.bolt.rain.fill"
+              && [0, 1, 2, 3, 45, 48, 51, 61, 71, 80, 95, 123].allSatisfy { c in [true, false].allSatisfy { NSImage(systemSymbolName: Weather.icon(c, day: $0), accessibilityDescription: nil) != nil } })
+        check("los iconos de los widgets existen", Widget.all.allSatisfy { NSImage(systemSymbolName: $0.icon, accessibilityDescription: nil) != nil })
+        let fall = [Widget.known("raro", Widget.left, or: "nox"), Widget.known("auto", Widget.left, or: "nox"), Widget.known("nox", Widget.right, or: "auto"), Widget.known("weather", Widget.right, or: "auto")]
+        check("un widget desconocido cae en el de siempre (\(fall))", fall == ["nox", "nox", "auto", "weather"])
+        check("lo que falta, en corto", WidgetView.short(now.addingTimeInterval(12 * 60), now: now) == "12 m" && WidgetView.short(now.addingTimeInterval(2.5 * 3600), now: now) == "2 h" && WidgetView.short(now.addingTimeInterval(3 * 86400), now: now) == "3 d" && WidgetView.short(now.addingTimeInterval(-60), now: now) == "0 m")
+        do {
+            let a = NoxApp.shared, keep = (a.save.widgetLeft, a.save.widgetRight, a.save.place)
+            a.save.place = nil; a.save.widgetRight = "weather"; let noPlace = Weather.shared.wanted
+            a.save.place = spot; let yes = Weather.shared.wanted
+            a.save.widgetRight = "clock"; let noWidget = Weather.shared.wanted
+            a.save.widgetLeft = "weather"; let onLeft = Weather.shared.wanted
+            check("el tiempo solo se pide con ciudad y con el widget puesto", !noPlace && yes && !noWidget && onLeft)
+            let round = (try? JSONEncoder().encode(a.save)).flatMap { try? JSONDecoder().decode(Save.self, from: $0) }
+            check("la ciudad y los widgets se guardan", round?.place == spot && round?.widgetLeft == "weather" && round?.widgetRight == "clock")
+            (a.save.widgetLeft, a.save.widgetRight, a.save.place) = keep
+        }
+        // La escena de la actualización
+        do {
+            let u = Updater.shared, isl = Island.shared, a = NoxApp.shared, keep = (a.open, a.toast)
+            a.open = false; a.toast = nil; u.coming = "1.2.0"; u.got = 4_300_000; u.all = 18_400_000; u.phase = .download
+            let one = u.title
+            check("mientras baja una versión, la isla lo enseña (\(one) · \(u.detail))", isl.stage == .update && one.contains("1.2.0") && u.detail.contains("18"))
+            u.phase = .install; let two = u.title, twoLine = u.detail; u.phase = .done
+            check("cada fase dice lo suyo", Set([one, two, u.title]).count == 3 && twoLine != u.detail && isl.stage == .update)
+            u.phase = .idle; check("y al acabar deja la isla como estaba", isl.stage != .update)
+            (a.open, a.toast) = keep
+        }
         // Atajos
         func combo(_ code: Int, _ m: Int) -> Combo { Combo(code: UInt32(code), mods: UInt32(m)) }
         check("nombre del atajo (\(Combo.voice.label), \(combo(kVK_Space, cmdKey | shiftKey).label), \(combo(kVK_F5, 0).label))", Combo.voice.label == "⌃⌥D" && combo(kVK_Space, cmdKey | shiftKey).label == "⇧⌘Espacio" && combo(kVK_F5, 0).label == "F5")

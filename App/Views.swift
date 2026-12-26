@@ -137,12 +137,13 @@ struct IslandView: View {
     @ObservedObject var closet = Closet.shared
     @ObservedObject var welcome = Welcome.shared
     @ObservedObject var charge = Charge.shared
+    @ObservedObject var updater = Updater.shared
     @Namespace private var space
 
     var body: some View {
         // `stage` y `size` son lo que hay dentro; `look` y `outline`, la silueta, que al abrir arranca un fotograma después.
         let stage = Island.shared.stage, size = Island.shared.size, look = Island.shared.outlineStage, outline = Island.shared.outline, hidden = look == .hidden
-        let shape = NotchShape(radius: look == .open ? 28 : look == .charge ? charge.radius : look == .toast || look == .dictation ? 24 : look == .tab ? 10 : 13, ear: hidden ? 0 : look == .tab ? 6 : NotchShape.ear)
+        let shape = NotchShape(radius: look == .open ? 28 : look == .charge ? charge.radius : look == .toast || look == .dictation || look == .update ? 24 : look == .tab ? 10 : 13, ear: hidden ? 0 : look == .tab ? 6 : NotchShape.ear)
         ZStack(alignment: .top) {
             // Cada pantalla nace con su tamaño final: crece la silueta, no se recoloca el texto.
             switch stage {
@@ -150,6 +151,7 @@ struct IslandView: View {
             case .toast: if let t = app.toast { ToastView(toast: t).frame(width: size.width, height: size.height).id(t.id).transition(Self.enter) }
             case .dictation: Group { if ear.awake { EarView() } else { DictationView() } }.frame(width: size.width, height: size.height).transition(Self.enter)
             case .charge: ChargeView().frame(width: size.width, height: size.height).transition(Self.enter)
+            case .update: UpdateView().frame(width: size.width, height: size.height).transition(Self.enter)
             case .closed: ClosedView().frame(width: size.width, height: size.height).transition(Self.enter)
             case .tab: NubView().frame(width: size.width, height: size.height).transition(Self.enter)
             case .hidden: EmptyView()
@@ -164,7 +166,7 @@ struct IslandView: View {
         .onDrop(of: [.fileURL], isTargeted: Binding(get: { app.dragging }, set: { if $0 { app.dragging = true; app.toast = nil; app.open = true } })) { _ in false }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background { ChargeGlow() }
-        .animation(look == .open || look == .toast || look == .charge ? Ease.open : Ease.close, value: outline)
+        .animation(look == .open || look == .toast || look == .charge || look == .update ? Ease.open : Ease.close, value: outline)
         // Detrás del notch ya no se ve, pero sí saldría en una captura de pantalla: se apaga cuando termina de encogerse.
         .opacity(hidden ? 0 : 1).animation(hidden ? .easeOut(duration: 0.12).delay(0.40) : .linear(duration: 0.02), value: hidden)
         .foregroundStyle(.white)
@@ -203,40 +205,43 @@ struct ClosedView: View {
     @ObservedObject var mac = MacInfo.shared
     @ObservedObject var music = Music.shared
     @ObservedObject var recorder = Recorder.shared
-    private enum Side { case hunt, record, agents, music, battery, clock }
-    private var side: Side {
-        app.hunting ? .hunt : recorder.on ? .record : agents.busy ? .agents : music.playing ? .music : mac.hasBattery ? .battery : .clock
+    /// «Lo que toque»: lo más vivo de lo que esté pasando.
+    private var auto: String { agents.busy ? "agents" : music.playing ? "music" : mac.hasBattery ? "battery" : "clock" }
+    /// La caza y la grabación mandan sobre lo que hayas elegido: son cosas que has puesto en marcha tú y hay que verlas.
+    private var left: String {
+        let w = Widget.known(app.save.widgetLeft, Widget.left, or: "nox")
+        return app.hunting ? "moon" : w == "nox" && app.onDesktop ? "away" : w
+    }
+    private var right: String {
+        let w = Widget.known(app.save.widgetRight, Widget.right, or: "auto")
+        return app.hunting ? "hunt" : recorder.on ? "record" : w == "auto" ? auto : w
     }
     var body: some View {
         HStack {
-            Group {
-                if app.hunting { Image(systemName: "moon.stars.fill").font(.system(size: 13)).foregroundStyle(hex(0xFFD27A)).transition(.soft()) }
-                else if app.onDesktop { Image(systemName: "arrow.down.forward").font(.system(size: 12)).foregroundStyle(soft).transition(.soft()) }
-                else { let h = min(31, app.notch.height - 2 + (app.peek ? 5 : 0)); Hero(width: h * 34 / 31, height: h, fps: app.peek ? 60 : 24, badge: false, rest: !app.peek) }
-            }.frame(width: 40)
+            ZStack {
+                switch left {
+                case "moon": Image(systemName: "moon.stars.fill").font(.system(size: 13)).foregroundStyle(hex(0xFFD27A)).transition(.soft())
+                case "away": Image(systemName: "arrow.down.forward").font(.system(size: 12)).foregroundStyle(soft).transition(.soft())
+                case "nox": WidgetView(id: "nox", height: min(31, app.notch.height - 2 + (app.peek ? 5 : 0)), lively: app.peek)
+                default: WidgetView(id: left).id(left).transition(.soft())
+                }
+            }.font(.system(size: 11, weight: .medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(width: 42).animation(Ease.smooth, value: left)
             Spacer()
             ZStack {
-                switch side {
-                case .hunt:
+                switch right {
+                case "hunt":
                     let left = max(0, Int((app.save.focusEnd ?? app.now).timeIntervalSince(app.now)))
                     Text(left >= 60 ? "\((left + 59) / 60) m" : "\(left) s").foregroundStyle(hex(0xFFD27A)).contentTransition(.numericText()).transition(.soft())
-                case .record:
+                case "record":
                     HStack(spacing: 4) {
                         Circle().fill(hex(0xFF5A5A)).frame(width: 6, height: 6)
                         Text(clock(app.now.timeIntervalSince(recorder.began))).contentTransition(.numericText())
                     }.minimumScaleFactor(0.7).lineLimit(1).transition(.soft())
-                case .agents:
-                    if let t = agents.tally {
-                        VStack(spacing: -1) { Text("+\(t.plus)").foregroundStyle(hex(0x6FD6A0)); Text("−\(t.minus)").foregroundStyle(hex(0xFF9C94)) }
-                            .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.6).lineLimit(1).transition(.soft())
-                    } else { HStack(spacing: 3) { ForEach(agents.shown.prefix(4)) { Circle().fill($0.color).frame(width: 6, height: 6) } }.transition(.soft()) }
-                case .music: HStack(spacing: 5) { Cover(size: 20, radius: 5); Bars(color: music.tint).frame(width: 15, height: 13) }.transition(.soft())
-                case .battery: Text("\(Int(mac.battery * 100)) %").foregroundStyle(mac.battery < 0.2 && !mac.charging ? hex(0xFF8A80) : soft).transition(.soft())
-                case .clock: Text(Day.hour.string(from: app.now)).foregroundStyle(soft).transition(.soft())
+                default: WidgetView(id: right).id(right).transition(.soft())
                 }
-            }.font(.system(size: 11, weight: .medium)).monospacedDigit().frame(width: 42).animation(Ease.smooth, value: side).animation(Ease.smooth, value: app.now).animation(Ease.smooth, value: agents.tally?.plus)
+            }.font(.system(size: 11, weight: .medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(width: 42).animation(Ease.smooth, value: right).animation(Ease.smooth, value: app.now).animation(Ease.smooth, value: agents.tally?.plus)
         }
-        .padding(.horizontal, 3).frame(maxHeight: .infinity)
+        .padding(.horizontal, 6).frame(maxHeight: .infinity)
         .contentShape(Rectangle()).tap { app.show(recorder.on ? .voice : agents.tally != nil ? .agents : app.tab) }
         .accessibilityElement(children: .combine).accessibilityLabel("Abrir Nox").accessibilityAddTraits(.isButton)
     }
