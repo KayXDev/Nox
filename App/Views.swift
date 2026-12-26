@@ -146,7 +146,7 @@ struct IslandView: View {
         ZStack(alignment: .top) {
             // Cada pantalla nace con su tamaño final: crece la silueta, no se recoloca el texto.
             switch stage {
-            case .open: OpenView().frame(width: size.width, height: size.height).transition(Self.enter)
+            case .open: OpenView().frame(width: size.width, height: size.height).transition(Self.bloom)
             case .toast: if let t = app.toast { ToastView(toast: t).frame(width: size.width, height: size.height).id(t.id).transition(Self.enter) }
             case .dictation: Group { if ear.awake { EarView() } else { DictationView() } }.frame(width: size.width, height: size.height).transition(Self.enter)
             case .charge: ChargeView().frame(width: size.width, height: size.height).transition(Self.enter)
@@ -166,9 +166,19 @@ struct IslandView: View {
         .background { ChargeGlow() }
         .animation(look == .open || look == .toast || look == .charge ? Ease.open : Ease.close, value: outline)
         // Detrás del notch ya no se ve, pero sí saldría en una captura de pantalla: se apaga cuando termina de encogerse.
-        .opacity(hidden ? 0 : 1).animation(hidden ? .easeOut(duration: 0.12).delay(0.34) : .linear(duration: 0.02), value: hidden)
+        .opacity(hidden ? 0 : 1).animation(hidden ? .easeOut(duration: 0.12).delay(0.40) : .linear(duration: 0.02), value: hidden)
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
+    }
+    /// El panel grande: se enfoca al crecer con la silueta y, al cerrar, se difumina y se recoge hacia el notch.
+    private static var bloom: AnyTransition {
+        let calm = Ease.calm
+        return .asymmetric(
+            // El desenfoque y la opacidad llevan ritmos distintos: al llegar se ve primero y luego se enfoca; al irse se emborrona antes de apagarse.
+            insertion: AnyTransition.modifier(active: Soft(blur: 16, scale: calm ? 1 : 0.86, y: calm ? 0 : -4), identity: Soft()).animation(.spring(response: 0.50, dampingFraction: 0.92).delay(0.04))
+                .combined(with: .opacity.animation(.easeOut(duration: 0.24).delay(0.04))),
+            removal: AnyTransition.modifier(active: Soft(blur: 18, scale: calm ? 1 : 0.8), identity: Soft()).animation(.easeOut(duration: 0.30))
+                .combined(with: .opacity.animation(.easeIn(duration: 0.28))))
     }
     private static let enter = AnyTransition.asymmetric(
         insertion: .soft(y: -6, scale: 0.93).animation(.spring(response: 0.50, dampingFraction: 0.92).delay(0.06)),

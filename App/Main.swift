@@ -1519,7 +1519,7 @@ enum Dev {
             } else { check("encontrar el campo del chat", false) }
             game.makeKeyAndOrderFront(nil); try? await Task.sleep(for: .milliseconds(200)); app.show(.chat, focus: true); try? await Task.sleep(for: .milliseconds(200)); check("el atajo del chat se lo queda siempre", panel.isKeyWindow)
             isl.fullScreenOverride = false; game.makeKeyAndOrderFront(nil); app.close(); try? await Task.sleep(for: .milliseconds(300))
-            isl.fakeMouse = CGPoint(x: isl.rect.midX, y: isl.rect.maxY - 3); try? await Task.sleep(for: .milliseconds(500)); await click(320, 8); check("sin pantalla completa, el clic se queda el teclado como siempre", app.open && panel.isKeyWindow)
+            isl.fakeMouse = CGPoint(x: isl.rect.midX, y: isl.rect.maxY - 3); try? await Task.sleep(for: .milliseconds(500)); await click(320, 8); check("sin pantalla completa, el clic se queda el teclado como siempre (abierto \(app.open), con teclado \(panel.isKeyWindow))", app.open && panel.isKeyWindow)
             isl.fakeMouse = CGPoint(x: 300, y: 200); game.close(); app.listening = false; app.close(); try? await Task.sleep(for: .milliseconds(400))
             app.save.focusEnd = nil; app.toast = nil; app.peek = false; try? await Task.sleep(for: .milliseconds(100))
             check("se esconde cuando no pasa nada", Island.shared.stage == .hidden || app.peek)
