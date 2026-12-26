@@ -140,8 +140,9 @@ struct IslandView: View {
     @Namespace private var space
 
     var body: some View {
-        let stage = Island.shared.stage, size = Island.shared.size, hidden = stage == .hidden
-        let shape = NotchShape(radius: stage == .open ? 28 : stage == .charge ? charge.radius : stage == .toast || stage == .dictation ? 24 : stage == .tab ? 10 : 13, ear: hidden ? 0 : stage == .tab ? 6 : NotchShape.ear)
+        // `stage` y `size` son lo que hay dentro; `look` y `outline`, la silueta, que al abrir arranca un fotograma después.
+        let stage = Island.shared.stage, size = Island.shared.size, look = Island.shared.outlineStage, outline = Island.shared.outline, hidden = look == .hidden
+        let shape = NotchShape(radius: look == .open ? 28 : look == .charge ? charge.radius : look == .toast || look == .dictation ? 24 : look == .tab ? 10 : 13, ear: hidden ? 0 : look == .tab ? 6 : NotchShape.ear)
         ZStack(alignment: .top) {
             // Cada pantalla nace con su tamaño final: crece la silueta, no se recoloca el texto.
             switch stage {
@@ -155,7 +156,7 @@ struct IslandView: View {
             }
         }
         .environment(\.noxSpace, Ease.calm ? nil : space)
-        .frame(width: size.width, height: size.height, alignment: .top)
+        .frame(width: outline.width, height: outline.height, alignment: .top)
         .background { shape.fill(.black).padding(.horizontal, -NotchShape.ear) }
         .padding(.horizontal, NotchShape.ear)
         .clipShape(shape)
@@ -163,16 +164,16 @@ struct IslandView: View {
         .onDrop(of: [.fileURL], isTargeted: Binding(get: { app.dragging }, set: { if $0 { app.dragging = true; app.toast = nil; app.open = true } })) { _ in false }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background { ChargeGlow() }
-        .animation(stage == .open || stage == .toast || stage == .charge ? Ease.open : Ease.close, value: size)
+        .animation(look == .open || look == .toast || look == .charge ? Ease.open : Ease.close, value: outline)
         // Detrás del notch ya no se ve, pero sí saldría en una captura de pantalla: se apaga cuando termina de encogerse.
-        .opacity(hidden ? 0 : 1).animation(hidden ? .easeOut(duration: 0.1).delay(0.2) : .linear(duration: 0.02), value: hidden)
+        .opacity(hidden ? 0 : 1).animation(hidden ? .easeOut(duration: 0.12).delay(0.34) : .linear(duration: 0.02), value: hidden)
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
     }
     private static let enter = AnyTransition.asymmetric(
-        insertion: .soft(y: -8, scale: 0.94).animation(.spring(response: 0.28, dampingFraction: 0.86).delay(0.02)),
-        // Al salir no se desenfoca: es trabajo de más para algo que dura un instante.
-        removal: .modifier(active: Soft(opacity: 0, scale: 0.92), identity: Soft()).animation(.easeOut(duration: 0.11)))
+        insertion: .soft(y: -6, scale: 0.93).animation(.spring(response: 0.50, dampingFraction: 0.92).delay(0.06)),
+        // Al salir se desvanece y se desenfoca un poco, al paso de la silueta que se recoge.
+        removal: .modifier(active: Soft(opacity: 0, blur: 5, scale: 0.95), identity: Soft()).animation(.easeOut(duration: 0.2)))
 }
 
 /// Sin notch: lo poco que se ve cuando no pasa nada. Un clic lo abre.

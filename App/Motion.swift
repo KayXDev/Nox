@@ -128,9 +128,9 @@ struct Turn: Transition {
 }
 enum Ease {
     @MainActor static var calm: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-    // Rápidas y con poco rebote: el panel tiene que estar ahí casi en cuanto lo pides, y quitarse igual de deprisa.
-    @MainActor static var open: Animation { calm ? .easeInOut(duration: 0.16) : .spring(response: 0.30, dampingFraction: 0.82) }
-    @MainActor static var close: Animation { calm ? .easeInOut(duration: 0.16) : .spring(response: 0.25, dampingFraction: 0.92) }
+    // Como la isla del iPhone: sale con decisión, frena suave y se pasa un pelo antes de asentarse; al cerrar, sin rebote.
+    @MainActor static var open: Animation { calm ? .easeInOut(duration: 0.18) : .spring(response: 0.50, dampingFraction: 0.80) }
+    @MainActor static var close: Animation { calm ? .easeInOut(duration: 0.18) : .spring(response: 0.40, dampingFraction: 1.0) }
     static let quick = Animation.spring(response: 0.28, dampingFraction: 0.72)
     static let smooth = Animation.smooth(duration: 0.45)
 }

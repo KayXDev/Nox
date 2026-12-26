@@ -79,6 +79,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let i = CommandLine.arguments.firstIndex(of: "--tour"), i + 1 < CommandLine.arguments.count { Dev.tour(CommandLine.arguments[i + 1]); return }
         if let i = CommandLine.arguments.firstIndex(of: "--chargefilm"), i + 1 < CommandLine.arguments.count { Dev.chargefilm(CommandLine.arguments[i + 1]); return }
         if let i = CommandLine.arguments.firstIndex(of: "--launchfilm"), i + 1 < CommandLine.arguments.count { Dev.tour(CommandLine.arguments[i + 1], launch: true); return }
+        if let i = CommandLine.arguments.firstIndex(of: "--openfilm"), i + 1 < CommandLine.arguments.count { Dev.openfilm(CommandLine.arguments[i + 1]); return }
         if let i = CommandLine.arguments.firstIndex(of: "--voicetest"), i + 1 < CommandLine.arguments.count { Dev.voicetest(CommandLine.arguments[i + 1]); return }
         if let i = CommandLine.arguments.firstIndex(of: "--eartest") { Dev.eartest(Array(CommandLine.arguments.dropFirst(i + 1))); return }
         if CommandLine.arguments.contains("--plenatest") { Dev.fulltest(); return }
@@ -1395,15 +1396,15 @@ enum Dev {
                 let task = NewTask.shared
                 app.show(.agents); app.listening = false; task.repos = [Repo(full: "ana/web"), Repo(full: "ana/api", local: "/tmp/api")]; task.open = true
                 try? await Task.sleep(for: .milliseconds(300))
-                var held = false, ticks = 0
+                var held = false, ticks = 0, why = ""
                 let timer = Timer(timeInterval: 0.25, repeats: true) { t in MainActor.assumeIsolated {
                     ticks += 1; app.look = CGSize(width: Double(ticks % 3) * 0.3, height: 0.2); app.now = Date()
-                    if ticks == 6 { held = app.open && PopMenu.current != nil && RunLoop.main.currentMode == .eventTracking; PopMenu.current?.cancelTracking(); t.invalidate() }
+                    if ticks == 6 { why = "abierto=\(app.open) menú=\(PopMenu.current != nil) modo=\(RunLoop.main.currentMode?.rawValue ?? "ninguno")"; held = app.open && PopMenu.current != nil && RunLoop.main.currentMode == .eventTracking; PopMenu.current?.cancelTracking(); t.invalidate() }
                 } }
                 RunLoop.main.add(timer, forMode: .common)
                 let items = task.menu(); PopMenu.show(items)      // vuelve cuando el temporizador lo cierra
                 let github = items.first { $0.title == "GitHub" }
-                check("un menú de verdad aguanta desplegado segundo y medio con el cursor fuera, y el panel con él", held && app.open && ticks == 6)
+                check("un menú de verdad aguanta desplegado segundo y medio con el cursor fuera, y el panel con él (\(why), al final abierto=\(app.open), pasos=\(ticks))", held && app.open && ticks == 6)
                 check("el desplegable ofrece tus carpetas, tus repos de GitHub y elegir a mano", github?.children.map(\.title) == ["ana/web", "ana/api"] && github?.children.map(\.icon) == ["arrow.down.circle", "folder"] && items.last?.title == L("Elegir archivos o carpeta…"))
                 Island.shared.menuOverride = false; task.open = false; task.repos = []; app.close()
             }

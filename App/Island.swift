@@ -48,7 +48,7 @@ final class Island {
     private var hoverSince: Date?
     static let beat = 0.05
     /// Lo que tiene que quedarse el cursor encima para abrirlo al pasar: una pasada, para que cruzar por delante camino de otra cosa no lo abra.
-    static let linger = 0.045
+    static let linger = 0.03
     /// Lo que tarda en cerrarse cuando el cursor se va, y el margen alrededor del panel que aún cuenta como estar dentro.
     static var leave = 0.16
     static let slack: CGFloat = 14
@@ -60,8 +60,12 @@ final class Island {
     private var pet: NSPanel?
 
     enum Stage { case hidden, tab, closed, toast, charge, dictation, open }
-    var stage: Stage {
-        if app.open { return .open }
+    var stage: Stage { stage(open: app.open) }
+    /// La silueta, que al abrir va un instante por detrás del contenido: primero se monta el panel (lo que cuesta) y, ya montado, la isla crece sin tropiezos.
+    var outlineStage: Stage { stage(open: app.open && app.bloom) }
+    var outline: CGSize { size(outlineStage) }
+    func stage(open: Bool) -> Stage {
+        if open { return .open }
         if Dictation.shared.floating || Ear.shared.awake { return .dictation }
         if app.toast != nil { return .toast }
         if Charge.shared.on { return .charge }
@@ -77,7 +81,8 @@ final class Island {
     func settle() { hoverBlocked = true }
     static let openWidth: CGFloat = 640
 
-    var size: CGSize {
+    var size: CGSize { size(stage) }
+    func size(_ stage: Stage) -> CGSize {
         let n = app.notch
         switch stage {
         case .open:

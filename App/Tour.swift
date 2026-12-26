@@ -378,6 +378,38 @@ extension Dev {
 }
 
 extension Dev {
+    /// Abrir y cerrar el panel unas cuantas veces, grabado a 60 por segundo: para ver la animación fotograma a fotograma (--openfilm). Solo para desarrollo.
+    static func openfilm(_ path: String) {
+        let env = ProcessInfo.processInfo.environment
+        guard env["NOX_HOME"] != nil else { print("Falta NOX_HOME"); exit(2) }
+        demoData = true
+        let app = NoxApp.shared, mac = MacInfo.shared, cap = TourCaption.shared
+        Island.shared.fullScreenOverride = false; Island.shared.place()
+        app.save.sound = false; app.save.hideIdle = true; app.save.welcomed = true; app.save.xp = 760; app.save.skin = "coral"; app.save.outfit = "none"; app.tab = .home; app.open = false
+        mac.refresh(); mac.hasBattery = true; mac.battery = 0.74; mac.charging = false; mac.cpu = 0.31; mac.memory = 0.58; mac.diskFree = 212; mac.diskTotal = 494
+        let scr = NSScreen.main?.frame ?? .zero, stage = CGSize(width: 1280, height: 720)
+        var origin = CGPoint(x: scr.maxX - 3, y: scr.minY + 60)
+        if let p = env["NOX_TOUR_POS"]?.split(separator: ",").compactMap({ Double($0) }), p.count == 2 { origin = CGPoint(x: p[0], y: p[1]) }
+        let host = NSHostingView(rootView: ChargeStage(size: stage))
+        let w = NSWindow(contentRect: CGRect(origin: origin, size: stage), styleMask: .borderless, backing: .buffered, defer: false)
+        w.isOpaque = true; w.hasShadow = false; w.level = .floating; w.ignoresMouseEvents = true; w.contentView = host; w.orderFrontRegardless()
+        cap.title = ""; cap.text = ""
+        Task { @MainActor in
+            @MainActor func hold(_ s: Double) async { try? await Task.sleep(for: .milliseconds(Int(s * 1000))) }
+            Island.shared.warm(); await hold(1.0)
+            guard let reel = Reel(window: UInt32(w.windowNumber), to: URL(fileURLWithPath: path), fps: 60) else { print("sin captura"); exit(2) }
+            var marks: [String] = []
+            reel.start(); await hold(0.5)
+            for tab in [Tab.home, .agents, .chat, .home] {
+                app.tab = tab
+                marks.append("abre-\(tab.rawValue)\t\(String(format: "%.3f", reel.now))"); app.open = true; await hold(1.2)
+                marks.append("cierra-\(tab.rawValue)\t\(String(format: "%.3f", reel.now))"); app.open = false; await hold(0.9)
+            }
+            try? marks.joined(separator: "\n").write(toFile: path + ".txt", atomically: true, encoding: .utf8)
+            reel.stop()
+            print("fotogramas: \(reel.frames)"); exit(0)
+        }
+    }
     /// La hoja de trajes del README (--outfits): Nox con distintos colores, accesorios y gestos, en grande y sin deformar.
     static func outfits(_ path: String) {
         let looks: [(String, String, Mood, Stage)] = [

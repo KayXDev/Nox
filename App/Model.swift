@@ -148,7 +148,15 @@ final class NoxApp: ObservableObject {
     static let shared = NoxApp()
 
     @Published var save = Store.load() { didSet { dirty = true } }
-    @Published var open = false
+    @Published var open = false {
+        didSet {
+            guard open != oldValue else { return }
+            bloom = false
+            // Un fotograma después de montar el panel, la silueta empieza a crecer: así el trabajo de montarlo no se come el arranque de la animación.
+            if open { DispatchQueue.main.asyncAfter(deadline: .now() + 0.016) { MainActor.assumeIsolated { if self.open { self.bloom = true } } } }
+        }
+    }
+    @Published var bloom = false
     @Published var peek = false
     @Published var tab = Tab.home {
         willSet { if newValue != .home, Morning.shared.open { Morning.shared.open = false }; if newValue != tab, let a = Tab.allCases.firstIndex(of: tab), let b = Tab.allCases.firstIndex(of: newValue) { direction = b > a ? 1 : -1 } }
