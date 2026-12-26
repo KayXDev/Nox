@@ -24,6 +24,8 @@
 
 Nox hides behind the notch while nothing is happening. Move the pointer up and it peeks out; click and it opens into a small panel with your agents, your chat with Claude, your calendar, your music and more. Move away and it closes by itself. On a Mac without a notch it sits in the middle of the menu bar instead.
 
+While it is closed you choose what it shows on each side of the notch: the weather, the battery, the time, a running timer and more. And when something happens on your Mac (you plug it in, change the volume, an agent finishes, a new version arrives) a short scene plays right there.
+
 It is a native Swift app with no dependencies, no account and no server of its own. The interface is available in English and Spanish, and the built-in commands understand both.
 
 ## Features
@@ -82,6 +84,18 @@ It is a native Swift app with no dependencies, no account and no server of its o
 <td><img src="Assets/headphones.gif" alt="A pair of headphones drops onto Nox, which starts dancing next to the name AirPods Pro and a moving equalizer"><br><b>Headphones connect.</b> Nox puts them on and dances.</td>
 </tr>
 <tr>
+<td><img src="Assets/widgets.gif" alt="The closed notch showing, in turn, the weather, the volume, the network speed, the date and free space, reminders, the battery and the processor load"><br><b>Notch widgets.</b> Pick what sits on each side of the notch.</td>
+<td><img src="Assets/controls.gif" alt="The Controls tab: the volume slider moves, dark mode and keep awake turn on, and the sound output switches to AirPods Pro"><br><b>Mac controls.</b> Volume, sound output, dark mode and keep awake.</td>
+</tr>
+<tr>
+<td><img src="Assets/volume.gif" alt="A volume bar drops out of the notch and follows each key press; muted, it turns red and Nox falls asleep"><br><b>Volume in the notch.</b> Up, down or mute, right where you look.</td>
+<td><img src="Assets/timer.gif" alt="A countdown runs in the closed notch, turns red in the last seconds and ends with a ringing bell"><br><b>Quick timers.</b> A countdown in the notch and a bell at the end.</td>
+</tr>
+<tr>
+<td><img src="Assets/update.gif" alt="Nox eats a new version while a bar fills with the megabytes downloaded, then installs it and shows a green tick"><br><b>Updates you can watch.</b> Download, install, done.</td>
+<td><img src="Assets/emblem.gif" alt="Nox in its cave while the emblem on its forehead changes: a moon, a leaf, a star, nothing and a hammer"><br><b>The emblem.</b> Earned by what you do, or the one you pick.</td>
+</tr>
+<tr>
 <td><img src="Assets/week.png" alt="The weekly summary: agent tasks, focus time, chat questions, dictations, permissions and files, each with a small bar chart of the last seven days"><br><b>Your week.</b> What you and your agents got done, day by day.</td>
 <td><img src="Assets/clipboard.png" alt="The Copied list in Files: a terminal command, a link, an image, a PDF and an address, each with the app it came from and how long ago"><br><b>Copied.</b> The last things you copied, one click away.</td>
 </tr>
@@ -134,7 +148,23 @@ On a screen without a notch, the second step lets you choose how Nox shows up; y
 | **Control + Option + N** | Open the chat |
 | **Control + Option + D** | Dictate into the app in front: press, speak and press again, or hold it while you speak |
 
-Both shortcuts can be changed in Settings, which you open from the gear in the panel. Settings has a search field, a language picker (your Mac's language, English or Spanish) and an option to keep Nox in the Dock.
+Both shortcuts can be changed in Settings, which you open from the gear in the panel. Settings is split into pages (General, Moments, Widgets, Agents, Chat, Voice, Your day, Music and clipboard, Connections, Shortcuts, Permissions, and Version and data) with a search field that looks through all of them, a language picker (your Mac's language, English or Spanish) and an option to keep Nox in the Dock.
+
+<div align="center">
+<img src="Assets/settings.png" width="820" alt="Two pages of the Settings window: Widgets, with a preview of the notch, a picker for each side and the city for the weather, and Moments, with a switch for each scene">
+</div>
+
+### Widgets, controls and timers
+
+| Where | What you can do |
+|---|---|
+| **Settings → Widgets** | Choose what sits on the left and on the right of the closed notch, optionally a second widget per side that takes turns with the first, and whether they stay visible or only show up when something is happening. Type your city here to get the weather. |
+| **The Controls tab** (first on the right side of the panel) | Volume and mute, where the sound plays, dark mode, keep the Mac awake, turn the display off, and start a timer with one click. |
+| **The volume keys** | A bar drops out of the notch and follows each press. In Settings → Moments you can also hide the macOS overlay, so only Nox shows it. |
+| **The chat** | `timer 10 minutes`, `tell me in 5 minutes`, `stop the timer`, `keep awake`, `you can sleep`, `volume 40`, `dark mode`. |
+| **The wardrobe** (Cave → Dress) | At the end, pick the emblem adult Nox wears on its forehead, or none. |
+
+With a widget pinned on the right, a working agent and a running timer take turns with it, so you never lose sight of them; a focus session or a recording always takes that side.
 
 ### Connecting your agents
 
@@ -182,10 +212,10 @@ All of them are optional: without one, only the feature next to it stops working
 | Permission | Used for |
 |---|---|
 | Microphone and Speech Recognition | Dictation, call notes and “Hey Nox” |
-| Accessibility | Pasting what you dictate into the app in front |
+| Accessibility | Pasting what you dictate into the app in front, and handling the volume keys if you choose to hide the macOS volume overlay |
 | Screen & System Audio Recording | Hearing the other people on a call, and taking a picture of the window you drag Nox onto. It takes no other pictures of your screen. |
 | Calendar | Reminders before your meetings |
-| Automation (Terminal, Mail) | Jumping to the tab of each session, and reading your mail |
+| Automation (Terminal, Mail, System Events) | Jumping to the tab of each session, reading your mail, and switching dark mode |
 
 ## Privacy
 
@@ -214,6 +244,24 @@ All of them are optional: without one, only the feature next to it stops working
 <summary><b>I can't see Nox</b></summary>
 <br>
 It hides behind the notch while nothing is happening. Move the pointer to the notch, or turn off <b>Hide when nothing's going on</b> in Settings to keep it visible. On a screen without a notch, look for the small tab in the middle of the menu bar; if you chose <b>Hidden</b>, move the pointer there.
+</details>
+
+<details>
+<summary><b>What is the symbol on Nox's forehead?</b></summary>
+<br>
+From level 6 Nox is an adult and wears an emblem for what you do most with it: a hammer (maker) for agent tasks and call notes, a moon (night owl) for using it late, a leaf (calm) for focus sessions, a star (playful) for petting it and playing. It changes by itself with your habits. At the end of the wardrobe you can pick another one, or none.
+</details>
+
+<details>
+<summary><b>The macOS volume overlay still shows next to Nox's</b></summary>
+<br>
+By default Nox only shows the volume; macOS keeps showing its own overlay. Turn on <b>Hide the macOS volume overlay</b> in Settings → Moments and give Nox the Accessibility permission: it then handles the volume keys itself and macOS stays quiet. If you would rather not see the volume in the notch at all, turn off <b>The volume, when you change it</b>.
+</details>
+
+<details>
+<summary><b>The weather widget shows a grey cloud</b></summary>
+<br>
+It has no city yet. Open Settings → Widgets, type your city and press Search. Nox uses Open-Meteo, which needs no account, and never your location.
 </details>
 
 <details>
