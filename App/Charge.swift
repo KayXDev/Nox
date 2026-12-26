@@ -1282,7 +1282,8 @@ extension Dev {
                     let mac = MacInfo.shared
                     app.save.hideIdle = false; Weather.shared.stage(Weather.Now(temp: 21.4, code: 1, day: true)); mac.hasBattery = true; mac.battery = 0.82; mac.charging = false; mac.cpu = 0.37; mac.memory = 0.58
                     Controls.shared.stage(); mac.netDown = 2_340_000; mac.diskFree = 212; mac.diskTotal = 494; app.save.reminders = [Reminder(text: "A", date: Date().addingTimeInterval(4000)), Reminder(text: "B", date: Date().addingTimeInterval(9000))]
-                    for (l, r) in [("nox", "weather"), ("nox", "volume"), ("nox", "net"), ("weekday", "disk"), ("nox", "reminders"), ("weather", "battery"), ("awake", "clock"), ("nox", "cpu")] {
+                    let all = env["NOX_WIDGETS"] == "todos" ? [("nox", "battery"), ("nox", "clock"), ("nox", "date"), ("nox", "memory"), ("nox", "next"), ("nox", "music"), ("nox", "mail"), ("nox", "github"), ("nox", "awake"), ("nox", "timer")] : []
+                    for (l, r) in [("nox", "weather"), ("nox", "volume"), ("nox", "net"), ("weekday", "disk"), ("nox", "reminders"), ("weather", "battery"), ("awake", "clock"), ("nox", "cpu")] + all {
                         app.save.widgetLeft = l; app.save.widgetRight = r; await wait(1.5)
                     }
                     continue

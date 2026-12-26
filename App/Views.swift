@@ -224,12 +224,12 @@ struct ClosedView: View {
         HStack {
             ZStack {
                 switch left {
-                case "moon": Image(systemName: "moon.stars.fill").font(.system(size: 13)).foregroundStyle(hex(0xFFD27A)).transition(.soft())
-                case "away": Image(systemName: "arrow.down.forward").font(.system(size: 12)).foregroundStyle(soft).transition(.soft())
+                case "moon": Image(systemName: "moon.stars.fill").font(.system(size: 17)).foregroundStyle(hex(0xFFD27A)).transition(.soft())
+                case "away": Image(systemName: "arrow.down.forward").font(.system(size: 15, weight: .medium)).foregroundStyle(soft).transition(.soft())
                 case "nox": WidgetView(id: "nox", height: min(31, app.notch.height - 2 + (app.peek ? 5 : 0)), lively: app.peek)
                 default: WidgetView(id: left).id(left).transition(.soft())
                 }
-            }.font(.system(size: 11, weight: .medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(width: 42).animation(Ease.smooth, value: left)
+            }.font(.system(size: 14, weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(width: 42).animation(Ease.smooth, value: left)
             Spacer()
             ZStack {
                 switch right {
@@ -238,12 +238,12 @@ struct ClosedView: View {
                     Text(left >= 60 ? "\((left + 59) / 60) m" : "\(left) s").foregroundStyle(hex(0xFFD27A)).contentTransition(.numericText()).transition(.soft())
                 case "record":
                     HStack(spacing: 4) {
-                        Circle().fill(hex(0xFF5A5A)).frame(width: 6, height: 6)
+                        Circle().fill(hex(0xFF5A5A)).frame(width: 7, height: 7)
                         Text(clock(app.now.timeIntervalSince(recorder.began))).contentTransition(.numericText())
                     }.minimumScaleFactor(0.7).lineLimit(1).transition(.soft())
                 default: WidgetView(id: right).id(right).transition(.soft())
                 }
-            }.font(.system(size: 11, weight: .medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(width: 42).animation(Ease.smooth, value: right).animation(Ease.smooth, value: app.now).animation(Ease.smooth, value: agents.tally?.plus)
+            }.font(.system(size: 14, weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(width: 42).animation(Ease.smooth, value: right).animation(Ease.smooth, value: app.now).animation(Ease.smooth, value: agents.tally?.plus)
         }
         .padding(.horizontal, 6).frame(maxHeight: .infinity)
         .contentShape(Rectangle()).tap { app.show(recorder.on ? .voice : agents.tally != nil ? .agents : app.tab) }
@@ -278,10 +278,11 @@ struct OpenView: View {
     @Namespace private var pills
     var body: some View {
         VStack(spacing: 0) {
+            let tabs = app.save.layout
             HStack(spacing: 1) {
-                ForEach(Tab.left, id: \.self, content: button)
+                ForEach(tabs.left, id: \.self, content: button)
                 Spacer(minLength: app.notch.width)
-                ForEach(Tab.right, id: \.self, content: button)
+                ForEach(tabs.right, id: \.self, content: button)
                 IconButton(icon: "gearshape.fill", label: "Ajustes", size: 12) { SettingsWindow.show() }
             }.padding(.horizontal, 8).frame(height: app.notch.height).animation(.spring(response: 0.36, dampingFraction: 0.8), value: app.tab)
             ZStack {

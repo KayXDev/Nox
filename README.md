@@ -122,7 +122,7 @@ From then on Nox checks GitHub for new versions and offers to install them; you 
 
 **Requirements:** a Mac with Apple silicon and macOS 26 or later, with or without a notch.
 
-The first time you open it, Nox introduces itself in five short steps: how it works, where it lives on your screen, connecting your agents, which permissions it uses and what for, and its two shortcuts. You can skip it, and see it again from Settings.
+The first time you open it, Nox introduces itself in six short steps: how it works, where it lives on your screen, connecting your agents, which permissions it uses and what for, what you want to see next to the closed notch, and its two shortcuts. You can skip it, and see it again from Settings.
 
 <div align="center">
 <img src="Assets/welcome.png" width="820" alt="Four of the welcome steps inside the notch: Nox says hello and explains how to open it, where it has settled on this Mac, a list of the agents found on the Mac with a Connect button each, and the optional permissions and what each one is for">
@@ -148,7 +148,7 @@ On a screen without a notch, the second step lets you choose how Nox shows up; y
 | **Control + Option + N** | Open the chat |
 | **Control + Option + D** | Dictate into the app in front: press, speak and press again, or hold it while you speak |
 
-Both shortcuts can be changed in Settings, which you open from the gear in the panel. Settings is split into pages (General, Moments, Widgets, Agents, Chat, Voice, Your day, Music and clipboard, Connections, Shortcuts, Permissions, and Version and data) with a search field that looks through all of them, a language picker (your Mac's language, English or Spanish) and an option to keep Nox in the Dock.
+Both shortcuts can be changed in Settings, which you open from the gear in the panel. Settings is split into pages (General, Moments, Widgets, Tabs, Agents, Chat, Voice, Your day, Music and clipboard, Connections, Shortcuts, Permissions, and Version and data) with a search field that looks through all of them, a language picker (your Mac's language, English or Spanish) and an option to keep Nox in the Dock.
 
 <div align="center">
 <img src="Assets/settings.png" width="820" alt="Two pages of the Settings window: Widgets, with a preview of the notch, a picker for each side and the city for the weather, and Moments, with a switch for each scene">
@@ -163,6 +163,7 @@ Both shortcuts can be changed in Settings, which you open from the gear in the p
 | **The volume keys** | A bar drops out of the notch and follows each press. In Settings → Moments you can also hide the macOS overlay, so only Nox shows it. |
 | **The chat** | `timer 10 minutes`, `tell me in 5 minutes`, `stop the timer`, `keep awake`, `you can sleep`, `volume 40`, `dark mode`. |
 | **The wardrobe** (Cave → Dress) | At the end, pick the emblem adult Nox wears on its forehead, or none. |
+| **Settings → Tabs** | Hide the panel tabs you do not use, reorder them and move them from one side of the notch to the other. A hidden tab still opens when something needs it. |
 
 With a widget pinned on the right, a working agent and a running timer take turns with it, so you never lose sight of them; a focus session or a recording always takes that side.
 

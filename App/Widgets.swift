@@ -182,71 +182,90 @@ struct WidgetView: View {
     @ObservedObject var controls = Controls.shared
     @ObservedObject var mail = Mailbox.shared
     @ObservedObject var hub = GitHub.shared
-    static let weekday: DateFormatter = { let f = DateFormatter(); f.locale = Lang.locale; f.setLocalizedDateFormatFromTemplate("EEEd"); return f }()
-    static let date: DateFormatter = { let f = DateFormatter(); f.locale = Lang.locale; f.setLocalizedDateFormatFromTemplate("dMMM"); return f }()
+    static let weekdayName: DateFormatter = { let f = DateFormatter(); f.locale = Lang.locale; f.dateFormat = "EEE"; return f }()
+    static let monthName: DateFormatter = { let f = DateFormatter(); f.locale = Lang.locale; f.dateFormat = "MMM"; return f }()
     /// «12 m», «2 h», «3 d»: lo que falta, en lo que quepa.
     static func short(_ d: Date, now: Date) -> String {
         let m = max(0, Int((d.timeIntervalSince(now) / 60).rounded(.up)))
         return m < 60 ? "\(m) m" : m < 1440 ? "\(m / 60) h" : "\(m / 1440) d"
     }
+    /// La pila que toca según lo llena que esté.
+    static func battery(_ level: Double, charging: Bool) -> String {
+        charging ? "battery.100percent.bolt" : level < 0.13 ? "battery.0percent" : level < 0.38 ? "battery.25percent" : level < 0.63 ? "battery.50percent" : level < 0.88 ? "battery.75percent" : "battery.100percent"
+    }
+    /// «SÁB», «DIC»: tres letras, sin punto.
+    static func tag(_ f: DateFormatter, _ d: Date) -> String { String(f.string(from: d).replacingOccurrences(of: ".", with: "").prefix(3)).uppercased() }
     private func load(_ v: Double) -> Color { v > 0.85 ? hex(0xFF8A80) : v > 0.6 ? hex(0xFFD27A) : soft }
+    private static let ink = Color.white.opacity(0.93), amber = hex(0xFFB454), red = hex(0xFF8A80), green = hex(0x6FD6A0)
+    /// Todo se mide contra la altura de Nox (30 puntos): así un widget pesa lo mismo que él a su lado.
+    private var k: CGFloat { height / 30 }
+    /// Un icono arriba y su dato debajo: ocupa de alto lo mismo que Nox.
+    private func stack(_ icon: String, _ text: String, tint: Color = soft, ink: Color = WidgetView.ink, multicolor: Bool = false) -> some View {
+        VStack(spacing: 1.5 * k) {
+            Image(systemName: icon).symbolRenderingMode(multicolor ? .multicolor : .monochrome).font(.system(size: (multicolor ? 14 : 12.5) * k, weight: .semibold)).foregroundStyle(tint).frame(height: 14.5 * k)
+            Text(verbatim: text).font(.system(size: 12 * k, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.65)
+        }
+    }
+    /// Una palabra pequeña arriba y un número grande debajo, como una hoja de calendario.
+    private func two(_ top: String, _ bottom: String, tint: Color = WidgetView.red) -> some View {
+        VStack(spacing: -1 * k) {
+            Text(verbatim: top).font(.system(size: 8 * k, weight: .bold, design: .rounded)).foregroundStyle(tint).lineLimit(1)
+            Text(verbatim: bottom).font(.system(size: 15.5 * k, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(Self.ink).lineLimit(1)
+        }
+    }
+    private func big(_ text: String, ink: Color = WidgetView.ink) -> some View {
+        Text(verbatim: text).font(.system(size: 15 * k, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.7)
+    }
+    private func lone(_ icon: String, _ tint: Color = faint) -> some View { Image(systemName: icon).font(.system(size: 17 * k, weight: .medium)).foregroundStyle(tint) }
+    /// Un icono con su cuenta; a cero, solo el icono, apagado.
+    @ViewBuilder private func count(_ icon: String, _ n: Int, _ tint: Color) -> some View {
+        if n > 0 { stack(icon, "\(min(n, 99))", tint: tint) } else { lone(icon) }
+    }
     var body: some View {
         switch id {
         case "nox": Hero(width: height * 34 / 31, height: height, fps: lively ? 60 : 24, badge: false, rest: !lively)
         case "agents":
             if let t = agents.tally {
-                VStack(spacing: -1) { Text("+\(t.plus)").foregroundStyle(hex(0x6FD6A0)); Text("−\(t.minus)").foregroundStyle(hex(0xFF9C94)) }
-                    .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.6).lineLimit(1)
-            } else { HStack(spacing: 3) { ForEach(agents.shown.prefix(4)) { Circle().fill($0.color).frame(width: 6, height: 6) } } }
+                VStack(spacing: -1 * k) { Text("+\(t.plus)").foregroundStyle(Self.green); Text("−\(t.minus)").foregroundStyle(hex(0xFF9C94)) }
+                    .font(.system(size: 12 * k, weight: .semibold, design: .rounded)).monospacedDigit().minimumScaleFactor(0.6).lineLimit(1)
+            } else { HStack(spacing: 3.5 * k) { ForEach(agents.shown.prefix(4)) { Circle().fill($0.color).frame(width: 8 * k, height: 8 * k) } } }
         case "music":
-            if music.playing { HStack(spacing: 5) { Cover(size: 20, radius: 5); Bars(color: music.tint).frame(width: 15, height: 13) } }
-            else { Image(systemName: "music.note").font(.system(size: 12)).foregroundStyle(faint) }
+            if music.playing { HStack(spacing: 4 * k) { Cover(size: 24 * k, radius: 6 * k); Bars(color: music.tint).frame(width: 13 * k, height: 15 * k) } }
+            else { lone("music.note") }
         case "battery":
-            HStack(spacing: 1) {
-                if mac.charging, mac.hasBattery { Image(systemName: "bolt.fill").font(.system(size: 7.5)).foregroundStyle(hex(0x6FD6A0)) }
-                Text(mac.hasBattery ? "\(Int(mac.battery * 100)) %" : "–").foregroundStyle(mac.battery < 0.2 && !mac.charging ? hex(0xFF8A80) : soft)
-            }
-        case "clock": Text(Day.hour.string(from: app.now)).foregroundStyle(soft)
-        case "date": Text(Self.date.string(from: app.now).replacingOccurrences(of: ".", with: "")).foregroundStyle(soft)
+            if mac.hasBattery {
+                let low = mac.battery < 0.2 && !mac.charging
+                stack(Self.battery(mac.battery, charging: mac.charging), "\(Int(mac.battery * 100))%", tint: low ? Self.red : mac.charging ? Self.green : soft, ink: low ? Self.red : Self.ink)
+            } else { lone("powerplug.fill") }
+        case "clock": big(Day.hour.string(from: app.now))
+        case "date": two(Self.tag(Self.monthName, app.now), "\(Calendar.current.component(.day, from: app.now))")
+        case "weekday": two(Self.tag(Self.weekdayName, app.now), "\(Calendar.current.component(.day, from: app.now))")
         case "weather":
-            if let n = weather.now {
-                HStack(spacing: 3) {
-                    Image(systemName: Weather.icon(n.code, day: n.day)).symbolRenderingMode(.multicolor).font(.system(size: 11))
-                    Text(Weather.degrees(n.temp, fahrenheit: app.save.fahrenheit)).foregroundStyle(.white.opacity(0.92))
-                }
-            } else { Image(systemName: app.save.place == nil ? "cloud.sun" : "cloud").font(.system(size: 12)).foregroundStyle(faint) }
-        case "cpu": gauge("cpu", mac.cpu)
-        case "memory": gauge("memorychip", mac.memory)
+            if let n = weather.now { stack(Weather.icon(n.code, day: n.day), Weather.degrees(n.temp, fahrenheit: app.save.fahrenheit), multicolor: true) }
+            else { lone(app.save.place == nil ? "cloud.sun" : "cloud") }
+        case "cpu": stack("cpu", "\(Int((min(1, max(0, mac.cpu)) * 100).rounded()))%", tint: load(mac.cpu))
+        case "memory": stack("memorychip", "\(Int((min(1, max(0, mac.memory)) * 100).rounded()))%", tint: load(mac.memory))
         case "next":
-            if let n = HomeView.next(event: day.next, reminder: app.save.reminders.first) {
-                HStack(spacing: 3) { Image(systemName: n.bell ? "bell.fill" : "calendar").font(.system(size: 9)).foregroundStyle(n.color); Text(Self.short(n.date, now: app.now)).foregroundStyle(soft) }
-            } else { Image(systemName: "calendar").font(.system(size: 12)).foregroundStyle(faint) }
+            if let n = HomeView.next(event: day.next, reminder: app.save.reminders.first) { stack(n.bell ? "bell.fill" : "calendar", Self.short(n.date, now: app.now), tint: n.color) }
+            else { lone("calendar") }
         case "volume":
-            HStack(spacing: 2) {
-                Image(systemName: Controls.speaker(controls.volume, muted: controls.muted)).font(.system(size: 9.5)).foregroundStyle(controls.muted ? hex(0xFF8A80) : faint)
-                if !controls.muted { Text("\(Int((controls.volume * 100).rounded()))").foregroundStyle(soft) }
-            }
-        case "net": HStack(spacing: 1) { Image(systemName: "arrow.down").font(.system(size: 8, weight: .bold)).foregroundStyle(mac.netDown > 50_000 ? hex(0x6FD6A0) : faint); Text(Widget.speed(mac.netDown)).foregroundStyle(soft) }
-        case "disk": HStack(spacing: 2) { Image(systemName: "internaldrive").font(.system(size: 9)).foregroundStyle(faint); Text(Widget.room(mac.diskFree)).foregroundStyle(mac.diskFree / max(1, mac.diskTotal) < 0.1 ? hex(0xFF8A80) : soft) }
-        case "weekday": Text(Self.weekday.string(from: app.now).replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: "")).foregroundStyle(soft)
+            if controls.muted || controls.volume <= 0.001 { lone("speaker.slash.fill", Self.red) }
+            else { stack(Controls.speaker(controls.volume, muted: false), "\(Int((controls.volume * 100).rounded()))") }
+        case "net": stack("arrow.down", Widget.speed(mac.netDown), tint: mac.netDown > 50_000 ? Self.green : soft)
+        case "disk":
+            let tight = mac.diskFree / max(1, mac.diskTotal) < 0.1
+            stack("internaldrive", Widget.room(mac.diskFree), tint: tight ? Self.red : soft, ink: tight ? Self.red : Self.ink)
         case "reminders": count("bell.fill", app.save.reminders.count, hex(0xFFD27A))
         case "mail": count("envelope.fill", mail.letters.filter { !$0.read }.count, hex(0x5B95FF))
         case "github": count("arrow.triangle.branch", hub.mine.count + hub.review.count, hex(0xB79CF5))
         case "timer":
             if let c = app.save.timers.first {
-                let left = c.end.timeIntervalSince(app.now)
-                Text(verbatim: Countdown.clock(left)).foregroundStyle(left <= 10 ? hex(0xFF8A80) : hex(0xFFB454)).contentTransition(.numericText(countsDown: true))
-            } else { Image(systemName: "timer").font(.system(size: 12)).foregroundStyle(faint) }
-        case "awake": Image(systemName: controls.awake ? "cup.and.saucer.fill" : "cup.and.saucer").font(.system(size: 12)).foregroundStyle(controls.awake ? hex(0xFFB454) : faint)
+                let left = c.end.timeIntervalSince(app.now), tint = left <= 10 ? Self.red : Self.amber
+                stack("timer", Countdown.clock(left), tint: tint, ink: tint).contentTransition(.numericText(countsDown: true))
+            } else { lone("timer") }
+        case "awake": lone(controls.awake ? "cup.and.saucer.fill" : "cup.and.saucer", controls.awake ? Self.amber : faint)
         default: EmptyView()
         }
-    }
-    /// Un icono con su cuenta; a cero, el icono apagado y sin número.
-    private func count(_ icon: String, _ n: Int, _ tint: Color) -> some View {
-        HStack(spacing: 3) { Image(systemName: icon).font(.system(size: 9.5)).foregroundStyle(n > 0 ? tint : faint); if n > 0 { Text("\(min(n, 99))").foregroundStyle(soft) } }
-    }
-    private func gauge(_ icon: String, _ v: Double) -> some View {
-        HStack(spacing: 2) { Image(systemName: icon).font(.system(size: 9)).foregroundStyle(faint); Text("\(Int((min(1, max(0, v)) * 100).rounded()))%").foregroundStyle(load(v)) }
     }
 }
 
@@ -262,6 +281,8 @@ struct WidgetPreview: View {
         }
         .font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
         .padding(.horizontal, 6).frame(height: 32).background(Capsule().fill(.black)).environment(\.colorScheme, .dark)
+        // El Nox de la maqueta es una copia: el de verdad no tiene que irse a vivir a ella.
+        .environment(\.noxSpace, nil)
         .accessibilityElement(children: .ignore).accessibilityLabel("Así se ve el notch")
     }
 }

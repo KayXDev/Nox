@@ -277,6 +277,49 @@ struct SettingsView: View {
                 if !weather.note.isEmpty { Text(L(weather.note)).foregroundStyle(.secondary) }
             } header: { Text("El tiempo") } footer: { Text("Escribe tu ciudad y pon «Tiempo» en un lado del notch. \(app.save.name) le pregunta a Open-Meteo, un servicio gratuito, por el tiempo de esa ciudad cada cuarto de hora, y solo mientras el widget esté puesto. No usa tu ubicación.") } }
     }
+    /// Cambia las pestañas del panel; si escondes la que estabas viendo, vuelve a Inicio.
+    private func tabs(_ change: (inout TabLayout) -> Void) {
+        var l = app.save.layout; change(&l); app.save.layout = l
+        if l.hidden.contains(app.tab) { app.tab = .home }
+    }
+    private func tabRow(_ t: Tab, _ l: TabLayout) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: t.icon).font(.system(size: 12, weight: .medium)).frame(width: 22).foregroundStyle(.secondary)
+            Text(L(t.title))
+            Spacer()
+            if l.hidden.contains(t) { Button("Mostrar") { tabs { $0.show(t) } }.disabled(!l.hasRoom) }
+            else {
+                Group {
+                    Button { tabs { $0.move(t, by: -1) } } label: { Image(systemName: "chevron.up") }.disabled(!l.canMove(t, by: -1)).help("Antes").accessibilityLabel(Text(L("Antes") + ": " + L(t.title)))
+                    Button { tabs { $0.move(t, by: 1) } } label: { Image(systemName: "chevron.down") }.disabled(!l.canMove(t, by: 1)).help("Después").accessibilityLabel(Text(L("Después") + ": " + L(t.title)))
+                    Button { tabs { $0.flip(t) } } label: { Image(systemName: "arrow.left.arrow.right") }.disabled(!l.canFlip(t)).help("Pasar al otro lado del notch").accessibilityLabel(Text(L("Pasar al otro lado del notch") + ": " + L(t.title)))
+                    Button { tabs { $0.hide(t) } } label: { Image(systemName: "eye.slash") }.disabled(!l.canHide(t)).help(t == .home ? "Inicio no se esconde" : "Esconder").accessibilityLabel(Text(L("Esconder") + ": " + L(t.title)))
+                }.buttonStyle(.borderless)
+            }
+        }
+    }
+    @ViewBuilder private var part17: some View {
+        let l = app.save.layout
+        if hit("pestañas panel barra ordenar orden esconder ocultar mostrar izquierda derecha inicio chat agentes tu día archivos cueva controles música voz correo github") {
+            Section {
+                LabeledContent("Así queda") {
+                    HStack(spacing: 5) {
+                        ForEach(l.left, id: \.self) { Image(systemName: $0.icon).frame(width: 15) }
+                        RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color(white: 0.2)).frame(width: 64, height: 18)
+                        ForEach(l.right, id: \.self) { Image(systemName: $0.icon).frame(width: 15) }
+                        Image(systemName: "gearshape.fill").frame(width: 15)
+                    }
+                    .font(.system(size: 10.5, weight: .medium)).foregroundStyle(.white.opacity(0.85)).padding(.horizontal, 9).frame(height: 28).background(Capsule().fill(.black)).accessibilityHidden(true)
+                }
+                ForEach(l.left, id: \.self) { tabRow($0, l) }
+            } header: { Text("A la izquierda del notch") }
+            Section { ForEach(l.right, id: \.self) { tabRow($0, l) } } header: { Text("A la derecha del notch") }
+                footer: { if l.hidden.isEmpty { tabsFoot } }
+            if !l.hidden.isEmpty { Section { ForEach(l.hidden, id: \.self) { tabRow($0, l) } } header: { Text("Escondidas") } footer: { tabsFoot } }
+            if l != .standard { Section { Button("Dejarlas como al principio") { tabs { $0 = .standard } } } }
+        }
+    }
+    private var tabsFoot: some View { Text("Caben seis a la izquierda y cinco a la derecha. Una pestaña escondida sigue funcionando: el atajo del chat o un aviso la abren igual, solo deja de estar en la barra.") }
     @ViewBuilder private var part15: some View {
             if hit(Self.words[2]) { Section { LabeledContent("Lo que guarda \(app.save.name)") { Button("Abrir la carpeta de datos") { NSWorkspace.shared.open(Store.home) } } } footer: { Text("Todo lo de \(app.save.name) está en esa carpeta de tu Mac, y en ningún otro sitio.") } }
     }
@@ -286,6 +329,7 @@ struct SettingsView: View {
         Page(id: "general", name: "General", icon: "gearshape.fill", tint: Color(nsColor: .systemGray), parts: [0]),
         Page(id: "moments", name: "Momentos", icon: "sparkles", tint: .pink, parts: [2]),
         Page(id: "widgets", name: "Widgets", icon: "square.grid.2x2.fill", tint: .yellow, parts: [16]),
+        Page(id: "tabs", name: "Pestañas", icon: "menubar.rectangle", tint: .brown, parts: [17]),
         Page(id: "agents", name: "Agentes", icon: "terminal.fill", tint: .green, parts: [4]),
         Page(id: "chat", name: "Chat", icon: "bubble.left.fill", tint: .blue, parts: [5]),
         Page(id: "voice", name: "Voz", icon: "waveform", tint: .red, parts: [7, 8]),
@@ -315,6 +359,7 @@ struct SettingsView: View {
         case 13: part13
         case 15: part15
         case 16: part16
+        case 17: part17
         default: EmptyView()
         }
     }
@@ -349,11 +394,11 @@ struct SettingsView: View {
                         let on = m.query.isEmpty && p.id == m.page
                         Button { m.query = ""; m.page = p.id } label: {
                             HStack(spacing: 9) {
-                                Self.tile(p.icon, p.tint, 24)
+                                Self.tile(p.icon, p.tint, 22)
                                 Text(L(p.name)).font(.system(size: 13)).foregroundStyle(on ? Color.white : Color.primary).lineLimit(1)
                                 Spacer(minLength: 0)
                             }
-                            .padding(.horizontal, 7).padding(.vertical, 5)
+                            .padding(.horizontal, 7).padding(.vertical, 3.5)
                             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(on ? Color.accentColor : Color.clear)).contentShape(Rectangle())
                         }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                     }

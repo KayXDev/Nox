@@ -69,6 +69,8 @@ struct Save: Codable {
     var widgetLeft2 = "none", widgetRight2 = "none"
     var place: Weather.Place? = nil
     var fahrenheit = false
+    /// Las pestañas del panel: las de cada lado del notch, en su orden, y las escondidas. Se leen siempre a través de `layout`, que las deja en orden.
+    var tabsLeft: [String] = Tab.left.map(\.rawValue), tabsRight: [String] = Tab.right.map(\.rawValue), tabsHidden: [String] = []
     /// El emblema de la frente de Nox adulto: "auto", "none" o una de sus formas.
     var mark = "auto"
     /// Enseñar el volumen en la isla al cambiarlo, y si además Nox atiende las teclas de volumen para que no salga el aviso de macOS.
@@ -151,6 +153,61 @@ enum Tab: String, CaseIterable {
     }
 }
 
+/// Las pestañas del panel tal como las has dejado: a cada lado del notch, en su orden, y las que has escondido.
+struct TabLayout: Equatable {
+    private(set) var left: [Tab], right: [Tab], hidden: [Tab]
+    /// Lo que cabe a cada lado: a la derecha una menos, que ahí va el engranaje.
+    static let room = (left: 6, right: 5)
+    static let standard = TabLayout(left: Tab.left.map(\.rawValue), right: Tab.right.map(\.rawValue), hidden: [])
+    /// Pone orden en lo guardado: fuera lo desconocido y lo repetido, las pestañas que no estaban (las de una versión nueva) a su lado de siempre,
+    /// Inicio siempre a la vista y nada que no quepa.
+    init(left l: [String], right r: [String], hidden h: [String]) {
+        var seen = Set<Tab>()
+        func pick(_ raw: [String]) -> [Tab] { raw.compactMap { Tab(rawValue: $0) }.filter { seen.insert($0).inserted } }
+        left = pick(l); right = pick(r); hidden = pick(h).filter { $0 != .home }
+        for t in Tab.allCases where !left.contains(t) && !right.contains(t) && !hidden.contains(t) {
+            if t == .home { left.insert(t, at: 0) } else if Tab.left.contains(t) { left.append(t) } else { right.append(t) }
+        }
+        while left.count > Self.room.left, let t = left.last(where: { $0 != .home }) { left.removeAll { $0 == t }; if right.count < Self.room.right { right.append(t) } else { hidden.append(t) } }
+        while right.count > Self.room.right, let t = right.last(where: { $0 != .home }) { right.removeAll { $0 == t }; if left.count < Self.room.left { left.append(t) } else { hidden.append(t) } }
+    }
+    var shown: [Tab] { left + right }
+    func onLeft(_ t: Tab) -> Bool { left.contains(t) }
+    /// Inicio no se esconde: es donde salen la bienvenida y los resúmenes.
+    func canHide(_ t: Tab) -> Bool { t != .home && shown.contains(t) }
+    var hasRoom: Bool { left.count < Self.room.left || right.count < Self.room.right }
+    func canFlip(_ t: Tab) -> Bool { left.contains(t) ? right.count < Self.room.right : right.contains(t) && left.count < Self.room.left }
+    func canMove(_ t: Tab, by d: Int) -> Bool {
+        let side = left.contains(t) ? left : right
+        guard let i = side.firstIndex(of: t) else { return false }
+        return side.indices.contains(i + d)
+    }
+    mutating func hide(_ t: Tab) { guard canHide(t) else { return }; left.removeAll { $0 == t }; right.removeAll { $0 == t }; hidden.append(t) }
+    /// Vuelve a su lado de siempre si cabe; si no, al otro.
+    mutating func show(_ t: Tab) {
+        guard hidden.contains(t), hasRoom else { return }
+        hidden.removeAll { $0 == t }
+        let home = Tab.left.contains(t)
+        if home ? left.count < Self.room.left : right.count >= Self.room.right { left.append(t) } else { right.append(t) }
+    }
+    /// Un puesto antes (−1) o después (+1) dentro de su lado.
+    mutating func move(_ t: Tab, by d: Int) {
+        guard canMove(t, by: d) else { return }
+        if let i = left.firstIndex(of: t) { left.swapAt(i, i + d) } else if let i = right.firstIndex(of: t) { right.swapAt(i, i + d) }
+    }
+    /// Al otro lado del notch, y pegada a él: la primera de la derecha o la última de la izquierda.
+    mutating func flip(_ t: Tab) {
+        guard canFlip(t) else { return }
+        if left.contains(t) { left.removeAll { $0 == t }; right.insert(t, at: 0) } else { right.removeAll { $0 == t }; left.append(t) }
+    }
+}
+extension Save {
+    var layout: TabLayout {
+        get { TabLayout(left: tabsLeft, right: tabsRight, hidden: tabsHidden) }
+        set { tabsLeft = newValue.left.map(\.rawValue); tabsRight = newValue.right.map(\.rawValue); tabsHidden = newValue.hidden.map(\.rawValue) }
+    }
+}
+
 struct Toast: Identifiable {
     let id = UUID()
     var title: String, text: String, mood: Mood = .happy
@@ -193,7 +250,7 @@ final class NoxApp: ObservableObject {
     @Published var bloom = false
     @Published var peek = false
     @Published var tab = Tab.home {
-        willSet { if newValue != .home, Morning.shared.open { Morning.shared.open = false }; if newValue != tab, let a = Tab.allCases.firstIndex(of: tab), let b = Tab.allCases.firstIndex(of: newValue) { direction = b > a ? 1 : -1 } }
+        willSet { if newValue != .home, Morning.shared.open { Morning.shared.open = false }; if newValue != tab { let order = save.layout.shown + save.layout.hidden; if let a = order.firstIndex(of: tab), let b = order.firstIndex(of: newValue) { direction = b > a ? 1 : -1 } } }
     }
     private(set) var direction = 1.0     // hacia dónde se mueve el cambio de pestaña
     @Published var toast: Toast?

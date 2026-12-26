@@ -1,10 +1,10 @@
-// La bienvenida: lo que ve quien abre Nox por primera vez. Cinco pasos dentro del propio notch.
+// La bienvenida: lo que ve quien abre Nox por primera vez. Seis pasos dentro del propio notch.
 import SwiftUI
 
 @MainActor
 final class Welcome: ObservableObject {
     static let shared = Welcome()
-    static let steps = 5
+    static let steps = 6
     @Published var open = false
     @Published var step = 0
 
@@ -24,7 +24,7 @@ struct WelcomeView: View {
     @ObservedObject var app = NoxApp.shared
     @ObservedObject var m = SettingsModel.shared
     @ObservedObject var keys = Keys.shared
-    private var moods: [Mood] { [.happy, .idle, .think, .listen, .love] }
+    private var moods: [Mood] { [.happy, .idle, .think, .listen, .dance, .love] }
 
     var body: some View {
         Card(glow: Skin.find(app.save.skin).mid.opacity(0.5)) {
@@ -37,6 +37,7 @@ struct WelcomeView: View {
                         case 1: place
                         case 2: agents
                         case 3: permits
+                        case 4: yours
                         default: ready
                         }
                     }.transition(.soft(y: 10)).id(w.step)
@@ -129,6 +130,26 @@ struct WelcomeView: View {
         row("accessibility", "Accesibilidad", "Para pegar lo que dictas en la app que tengas delante.")
         row("calendar", "Calendario", "Para enseñarte tu día y avisarte antes de cada cita.")
         Button("Abrir los permisos") { SettingsWindow.show() }.buttonStyle(Pill()).help("Se dan en Ajustes, uno a uno, cuando quieras")
+    }
+    /// Lo que se ve con Nox cerrado y lo que hay a mano: se elige aquí mismo y se cambia cuando quieras.
+    @ViewBuilder private var yours: some View {
+        title("El notch, a tu gusto", "Elige qué quieres ver a mi lado cuando estoy cerrado.")
+        HStack(spacing: 10) {
+            WidgetPreview()
+            Toggle(isOn: Binding(get: { !app.save.hideIdle }, set: { app.save.hideIdle = !$0 })) { Text("Siempre a la vista").font(.system(size: 11.5)).foregroundStyle(soft) }
+                .toggleStyle(.switch).controlSize(.mini).opacity(app.hasNotch ? 1 : 0)
+        }
+        HStack(spacing: 5) {
+            ForEach(["auto", "battery", "clock", "date", "cpu", "net"], id: \.self) { id in
+                let on = app.save.widgetRight == id, w = Widget.all.first { $0.id == id }
+                Button { app.save.widgetRight = id } label: {
+                    Text(L(id == "auto" ? "Lo que toque" : id == "cpu" ? "CPU" : id == "net" ? "Red" : w?.name ?? id)).font(.system(size: 11.5, weight: .medium)).foregroundStyle(on ? .black : .white).lineLimit(1)
+                        .padding(.horizontal, 9).frame(height: 24).background(Capsule().fill(on ? Color.white : raised))
+                }.buttonStyle(Tap()).help(L(w?.name ?? id)).accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }.animation(Ease.quick, value: app.save.widgetRight)
+        row("switch.2", "", "En la pestaña Controles: volumen, modo oscuro, no dormir y temporizadores.")
+        row("slider.horizontal.3", "", "Más widgets (el tiempo incluido) y qué pestañas ves, en Ajustes.", tint: soft)
     }
     @ViewBuilder private var ready: some View {
         title("Todo listo", "Dos atajos que funcionan desde cualquier app. Puedes cambiarlos en Ajustes.")

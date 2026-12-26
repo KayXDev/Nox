@@ -230,7 +230,9 @@ enum Dev {
             ("02-aviso", { Dictation.shared.phase = .off; song(false); app.toast = Toast(title: "Reunión de diseño", text: "Empieza en 5 min", mood: .alert, button: "Entrar") }),
             ("03-inicio", { app.toast = nil; app.flash = nil; app.open = true; app.tab = .home }),
             ("03w-bienvenida-1", { Welcome.shared.step = 0; Welcome.shared.open = true }), ("03w-bienvenida-2", { Welcome.shared.step = 1 }),
-            ("03w-bienvenida-3", { Welcome.shared.step = 2 }), ("03w-bienvenida-4", { Welcome.shared.step = 3 }), ("03w-bienvenida-5", { Welcome.shared.step = 4 }),
+            ("03w-bienvenida-3", { Welcome.shared.step = 2 }), ("03w-bienvenida-4", { Welcome.shared.step = 3 }), ("03w-bienvenida-5", { Welcome.shared.step = 4 }), ("03w-bienvenida-6", { Welcome.shared.step = 5 }),
+            ("03x-pestanas", { Welcome.shared.open = false; Welcome.shared.step = 0; var l = app.save.layout; l.hide(.mail); l.hide(.github); l.flip(.mac); l.move(.cave, by: -1); app.save.layout = l }),
+            ("03y-pestanas-normal", { app.save.layout = .standard }),
             ("03b-inicio-musica", { Welcome.shared.open = false; Welcome.shared.step = 0; song(true) }),
             ("19a-controles", { Controls.shared.stage(); app.tab = .mac }),
             ("19a-controles-2", { let c = Controls.shared; c.setAwake(true); c.setMuted(true); c.dark = false }),
@@ -499,7 +501,7 @@ enum Dev {
         if CommandLine.arguments.contains("--idiomasver") { print(["Hola", "tienda: terminado", "Lee a.ts", "3 de 30 correos", "Bandera roja", "100 % de batería", "Aviso: Lee b.ts"].map { "\($0) -> \(bk.say($0) ?? "nada")" }.joined(separator: "\n")) }
         let wel = Welcome.shared, was = NoxApp.shared.save.welcomed
         wel.step = 0; wel.open = true; wel.next(); wel.next(); wel.back()
-        let mid = wel.step == 1 && wel.open; wel.next(); wel.next(); wel.next(); let last = wel.step == 4 && wel.open; wel.next()
+        let mid = wel.step == 1 && wel.open; for _ in 0..<(Welcome.steps - 2) { wel.next() }; let last = wel.step == Welcome.steps - 1 && wel.open; wel.next()
         check("bienvenida: avanza, retrocede y al acabar no vuelve a salir sola", mid && last && !wel.open && NoxApp.shared.save.welcomed)
         NoxApp.shared.save.welcomed = false; wel.open = true; wel.finish(); wel.start()
         check("bienvenida: saltarla también cuenta", !wel.open && NoxApp.shared.save.welcomed)
@@ -841,6 +843,10 @@ enum Dev {
         check("cada código del tiempo tiene su icono, de día y de noche", Weather.icon(0, day: true) == "sun.max.fill" && Weather.icon(0, day: false) == "moon.stars.fill" && Weather.icon(63, day: true) == "cloud.rain.fill" && Weather.icon(96, day: true) == "cloud.bolt.rain.fill"
               && [0, 1, 2, 3, 45, 48, 51, 61, 71, 80, 95, 123].allSatisfy { c in [true, false].allSatisfy { NSImage(systemSymbolName: Weather.icon(c, day: $0), accessibilityDescription: nil) != nil } })
         check("los iconos de los widgets existen", Widget.all.allSatisfy { NSImage(systemSymbolName: $0.icon, accessibilityDescription: nil) != nil })
+        let cells = [0.05, 0.3, 0.5, 0.8, 1.0].map { WidgetView.battery($0, charging: false) } + [WidgetView.battery(0.4, charging: true), "powerplug.fill", "internaldrive", "arrow.down", "cloud.sun", "cloud", "speaker.slash.fill"]
+        check("la pila se dibuja según lo llena que esté (\(cells.prefix(6)))", Array(cells.prefix(6)) == ["battery.0percent", "battery.25percent", "battery.50percent", "battery.75percent", "battery.100percent", "battery.100percent.bolt"] && cells.allSatisfy { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil })
+        let noon = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 26, hour: 12))!
+        check("el día y el mes, en tres letras (\(WidgetView.tag(WidgetView.weekdayName, noon)) \(WidgetView.tag(WidgetView.monthName, noon)))", WidgetView.tag(WidgetView.weekdayName, noon).count == 3 && WidgetView.tag(WidgetView.monthName, noon).count == 3 && !WidgetView.tag(WidgetView.monthName, noon).contains("."))
         let fall = [Widget.known("raro", Widget.left, or: "nox"), Widget.known("auto", Widget.left, or: "nox"), Widget.known("nox", Widget.right, or: "auto"), Widget.known("weather", Widget.right, or: "auto")]
         check("un widget desconocido cae en el de siempre (\(fall))", fall == ["nox", "nox", "auto", "weather"])
         check("lo que falta, en corto", WidgetView.short(now.addingTimeInterval(12 * 60), now: now) == "12 m" && WidgetView.short(now.addingTimeInterval(2.5 * 3600), now: now) == "2 h" && WidgetView.short(now.addingTimeInterval(3 * 86400), now: now) == "3 d" && WidgetView.short(now.addingTimeInterval(-60), now: now) == "0 m")
@@ -868,6 +874,34 @@ enum Dev {
             check("con dos widgets y un agente se turnan los tres (\(r("weather", "clock", true)))", Set(r("weather", "clock", true)) == ["weather", "clock", "agents"] && Set(r("weather", "clock", false)) == ["weather", "clock"])
             check("con «lo que toque» el agente sale él solo, sin repetirse", r("auto", "none", true) == ["agents", "agents", "agents"] && r("auto", "none", false) == ["battery", "battery", "battery"] && Set(r("auto", "clock", true)) == ["agents", "clock"])
             check("si acaba de guardar cambios, pasa delante", r("weather", "clock", true, true) == ["agents", "agents", "agents"])
+        }
+        // Las pestañas del panel
+        do {
+            let std = TabLayout.standard
+            check("de fábrica, las pestañas de siempre en su sitio", std.left == Tab.left && std.right == Tab.right && std.hidden.isEmpty && Save().layout == std)
+            var l = std
+            l.hide(.mail); l.hide(.home); l.hide(.github)
+            check("se esconden todas menos Inicio (\(l.hidden))", l.hidden == [.mail, .github] && l.left.first == .home && !l.shown.contains(.mail) && !l.canHide(.home))
+            l.move(.cave, by: -1); l.move(.home, by: -1); l.move(.voice, by: 5)
+            check("se mueven dentro de su lado y no se salen de él", l.left == [.home, .chat, .agents, .day, .cave, .files] && l.right == [.mac, .music, .voice])
+            l.flip(.mac); let full = l.left.count == 7
+            check("al otro lado solo si cabe (\(l.left.count) y \(l.right.count))", !full && l.right.first == .mac && !l.canFlip(.mac) && l.canFlip(.chat))
+            l.flip(.chat); l.show(.mail)
+            check("pasa pegada al notch, y lo que vuelve va a su lado de siempre", l.right.first == .chat && l.left == [.home, .agents, .day, .cave, .files] && l.right.last == .mail && l.hidden == [.github])
+            let odd = TabLayout(left: ["chat", "chat", "raro", "mail"], right: ["home", "music"], hidden: ["home", "voice", "nada"])
+            check("lo guardado se pone en orden: sin repetidos ni inventos, Inicio a la vista y lo nuevo en su lado (\(odd.left) | \(odd.right) | \(odd.hidden))",
+                  odd.left == [.chat, .mail, .agents, .day, .files, .cave] && odd.right == [.home, .music, .mac, .github] && odd.hidden == [.voice] && Set(odd.shown + odd.hidden) == Set(Tab.allCases))
+            let lost = TabLayout(left: [], right: [], hidden: Tab.allCases.map(\.rawValue))
+            check("aunque se guarde todo escondido, Inicio sale", lost.left == [.home] && lost.right.isEmpty && lost.hidden.count == Tab.allCases.count - 1)
+            let cram = TabLayout(left: Tab.allCases.map(\.rawValue), right: [], hidden: [])
+            check("nunca hay más de las que caben a cada lado (\(cram.left.count) y \(cram.right.count))", cram.left.count == TabLayout.room.left && cram.right.count == TabLayout.room.right && cram.left.first == .home && cram.hidden.isEmpty)
+            var s = Save(); s.layout = l
+            let round = (try? JSONEncoder().encode(s)).flatMap { try? JSONDecoder().decode(Save.self, from: $0) }
+            check("el orden de las pestañas se guarda", round?.layout == l && round?.tabsHidden == ["github"])
+            let a = NoxApp.shared, keep = (a.save.layout, a.tab)
+            a.save.layout = l; a.tab = .github; let still = a.tab == .github; a.tab = .home; a.tab = .chat; let back = a.direction; a.tab = .home
+            check("una pestaña escondida se puede abrir igual, y el giro sigue tu orden", still && back == 1 && a.direction == -1)
+            (a.save.layout, a.tab) = keep
         }
         // El emblema, las cuentas atrás y el volumen en la isla
         do {
@@ -1650,7 +1684,7 @@ enum Dev {
             check("la bienvenida se abre sola y aguanta con el ratón lejos", app.open && wel.open && Island.shared.stage == .open)
             await click(576, 301); check("bienvenida: Siguiente", wel.step == 1)
             await click(498, 301); check("bienvenida: Atrás", wel.step == 0)
-            for _ in 0..<4 { await click(576, 301) }; check("bienvenida: llega al último paso", wel.step == 4 && wel.open)
+            for _ in 0..<(Welcome.steps - 1) { await click(576, 301) }; check("bienvenida: llega al último paso", wel.step == Welcome.steps - 1 && wel.open)
             await click(579, 301); check("bienvenida: Empezar la cierra y ya no vuelve", !wel.open && app.save.welcomed)
             app.save.welcomed = false; wel.start(); try? await Task.sleep(for: .milliseconds(700))
             await click(507, 301); check("bienvenida: Saltar", !wel.open && app.save.welcomed); app.close()
