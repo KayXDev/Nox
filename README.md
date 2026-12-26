@@ -32,6 +32,7 @@ It is a native Swift app with no dependencies, no account and no server of its o
 
 | | |
 |---|---|
+| **Home at a glance** | The first tab shows what Nox and your agents are up to, today's date and weather, what is next on your day, your Mac's load as three rings, and one-click focus sessions, a timer, keep awake, dark mode and mute. |
 | **Coding agents** | Follow the steps, changes, plans and questions of your Claude Code, Codex, Gemini CLI, Cursor, Copilot CLI, Antigravity, Hermes, Muse Code, OpenCode and Amp sessions. Answer Claude Code and Codex permission requests without leaving what you are doing, and see how much of your Codex plan you have used. |
 | **Live code** | While an agent edits, see the lines it adds and removes, whether it uses its own tools or a shell command. Pin the panel to keep it open. |
 | **Reply and start tasks** | Reply to a Claude Code session or prepare a new task in one of your projects, in one of your GitHub repos, or on files you drop on the notch. A repo you already have on the Mac opens as it is; one you do not is cloned first, into the folder you choose. Nothing is sent until you press Return. |
@@ -235,7 +236,7 @@ All of them are optional: without one, only the feature next to it stops working
 - With Telegram connected, your bot receives the project name, the agent and what happened (finished, failed, waiting), never code or what the agent wrote. The token is kept in the Keychain.
 - The Mac controls use what macOS offers for each thing: CoreAudio for volume and sound output, a power assertion to stay awake (released when you turn it off or quit Nox), and System Events for dark mode, which macOS asks you to allow the first time.
 - Showing the volume in the notch only reads the volume from CoreAudio. Hiding the macOS volume overlay is a separate switch, off by default: turned on, Nox listens for the three volume keys (and nothing else) and changes the volume itself, which needs the Accessibility permission.
-- The weather widget is off until you type a city. Nox then asks Open-Meteo, a free service with no account, for that city's current weather every 15 minutes, and only while the widget is on the notch. It sends the city's coordinates rounded to about a kilometre, never your location.
+- The weather widget is off until you type a city. Nox then asks Open-Meteo, a free service with no account, for that city's current weather every 15 minutes, and only while the widget is on the notch or you are looking at the Home tab. It sends the city's coordinates rounded to about a kilometre, never your location.
 - To look for new versions, Nox asks GitHub for the latest release of this repository. It only installs a `Nox.dmg` from these releases that is signed like the copy you already have.
 - GitHub is read through your own `gh` session: your pull requests and, for new tasks, the names of your repos. A repo is cloned only when you pick it, with `gh`, into the folder you chose.
 

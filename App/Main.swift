@@ -233,7 +233,8 @@ enum Dev {
             ("03w-bienvenida-3", { Welcome.shared.step = 2 }), ("03w-bienvenida-4", { Welcome.shared.step = 3 }), ("03w-bienvenida-5", { Welcome.shared.step = 4 }), ("03w-bienvenida-6", { Welcome.shared.step = 5 }),
             ("03x-pestanas", { Welcome.shared.open = false; Welcome.shared.step = 0; var l = app.save.layout; l.hide(.mail); l.hide(.github); l.flip(.mac); l.move(.cave, by: -1); app.save.layout = l }),
             ("03y-pestanas-normal", { app.save.layout = .standard }),
-            ("03b-inicio-musica", { Welcome.shared.open = false; Welcome.shared.step = 0; song(true) }),
+            ("03b-inicio-musica", { Welcome.shared.open = false; Welcome.shared.step = 0; song(true); Weather.shared.stage(Weather.Now(temp: 21.4, code: 1, day: true)); app.save.timers = [Countdown(end: Date().addingTimeInterval(272), seconds: 600)]; Controls.shared.awake = true }),
+            ("03c-inicio-tiempo", { song(false); app.save.timers = []; Controls.shared.awake = false }),
             ("19a-controles", { Controls.shared.stage(); app.tab = .mac }),
             ("19a-controles-2", { let c = Controls.shared; c.setAwake(true); c.setMuted(true); c.dark = false }),
             ("19a-controles-3", { let c = Controls.shared; c.setAwake(false); c.setMuted(false); app.save.timers = [Countdown(end: Date().addingTimeInterval(272), seconds: 600)]; app.now = Date() }),
@@ -565,7 +566,7 @@ enum Dev {
             let quiet = !app.active
             app.save.flat = "tab"; let tab = isl.stage == .tab && isl.size == CGSize(width: Island.tabWidth, height: 24)
             app.save.flat = "hover"; let hover = isl.stage == .hidden && isl.size.height == 0
-            app.save.flat = "bar"; let bar = isl.stage == .closed && isl.size.width == 276
+            app.save.flat = "bar"; let bar = isl.stage == .closed && isl.size.width == 264
             app.save.flat = "tab"; app.peek = true; let peek = isl.stage == .closed; app.peek = false
             app.hasNotch = true; app.notch = CGSize(width: 200, height: 32); let notch = isl.stage == .hidden && isl.size.height == 22
             app.save.hideIdle = false; let shown = isl.stage == .closed

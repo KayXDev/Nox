@@ -275,7 +275,7 @@ struct SettingsView: View {
                     Toggle("En grados Fahrenheit", isOn: $app.save.fahrenheit)
                 }
                 if !weather.note.isEmpty { Text(L(weather.note)).foregroundStyle(.secondary) }
-            } header: { Text("El tiempo") } footer: { Text("Escribe tu ciudad y pon «Tiempo» en un lado del notch. \(app.save.name) le pregunta a Open-Meteo, un servicio gratuito, por el tiempo de esa ciudad cada cuarto de hora, y solo mientras el widget esté puesto. No usa tu ubicación.") } }
+            } header: { Text("El tiempo") } footer: { Text("Escribe tu ciudad y pon «Tiempo» en un lado del notch. \(app.save.name) le pregunta a Open-Meteo, un servicio gratuito, por el tiempo de esa ciudad cada cuarto de hora, y solo mientras el widget esté puesto o estés mirando el inicio. No usa tu ubicación.") } }
     }
     /// Cambia las pestañas del panel; si escondes la que estabas viendo, vuelve a Inicio.
     private func tabs(_ change: (inout TabLayout) -> Void) {

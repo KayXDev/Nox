@@ -139,8 +139,9 @@ final class Weather: ObservableObject {
     }
 
     /// Cada cuarto de hora mientras se vea; si falla, espera más antes de volver a probar.
-    func tick() {
-        guard wanted, !busy, !Updater.testing, Date().timeIntervalSince(asked) > (failed > 0 ? min(3600, 120 * Double(failed)) : 900) else { return }
+    /// `home`: se está viendo el inicio, que también enseña el tiempo.
+    func tick(home: Bool = false) {
+        guard wanted || (home && NoxApp.shared.save.place != nil), !busy, !Updater.testing, Date().timeIntervalSince(asked) > (failed > 0 ? min(3600, 120 * Double(failed)) : 900) else { return }
         Task { await refresh() }
     }
     func refresh() async {

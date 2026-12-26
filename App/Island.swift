@@ -96,7 +96,7 @@ final class Island {
         case .toast, .dictation, .update: return CGSize(width: max(450, n.width + 90), height: n.height + 74)
         case .charge: return Charge.shared.size(n)
         case .volume: return CGSize(width: max(330, n.width + 130), height: n.height + 38)
-        case .closed: return CGSize(width: n.width + (app.peek ? 112 : 96), height: n.height + (app.peek ? 5 : 0))
+        case .closed: return CGSize(width: n.width + (app.peek ? 100 : 84), height: n.height + (app.peek ? 5 : 0))
         case .tab: return CGSize(width: Self.tabWidth, height: n.height)
         // Justo detrás del notch; sin notch, sube y desaparece por el borde.
         // Se mete bien adentro, para cruzar el borde con velocidad en vez de frenar justo en él.

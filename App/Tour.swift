@@ -110,6 +110,8 @@ extension Dev {
         app.save.skin = "coral"; app.save.outfit = "none"; app.tab = .home; app.open = false
         mac.refresh(); mac.hasBattery = true; mac.battery = 0.74; mac.charging = false; mac.cpu = 0.31; mac.memory = 0.58; mac.diskFree = 212; mac.diskTotal = 494
         Day.shared.refresh()
+        // El inicio enseña el tiempo: aquí, uno de mentira en una ciudad cualquiera.
+        Weather.shared.stage(Weather.Now(temp: 21.4, code: 1, day: true), place: Weather.Place(name: "Madrid", lat: 40.42, lon: -3.7)); Controls.shared.stage()
 
         // Casi fuera de la pantalla, para no taparte nada; con NOX_TOUR_POS=x,y se pone donde digas.
         let scr = NSScreen.main?.frame ?? .zero

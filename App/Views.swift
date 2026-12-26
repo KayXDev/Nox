@@ -207,6 +207,8 @@ struct ClosedView: View {
     @ObservedObject var mac = MacInfo.shared
     @ObservedObject var music = Music.shared
     @ObservedObject var recorder = Recorder.shared
+    /// Lo que miden Nox y los widgets a su lado cuando está cerrado: lo mismo los dos, y con aire alrededor.
+    private var tall: CGFloat { min(26, app.notch.height - 6) }
     /// «Lo que toque»: lo más vivo de lo que esté pasando.
     private var auto: String { agents.busy ? "agents" : music.playing ? "music" : mac.hasBattery ? "battery" : "clock" }
     /// La caza y la grabación mandan sobre lo que hayas elegido: son cosas que has puesto en marcha tú y hay que verlas.
@@ -226,10 +228,10 @@ struct ClosedView: View {
                 switch left {
                 case "moon": Image(systemName: "moon.stars.fill").font(.system(size: 13)).foregroundStyle(hex(0xFFD27A)).transition(.soft())
                 case "away": Image(systemName: "arrow.down.forward").font(.system(size: 12)).foregroundStyle(soft).transition(.soft())
-                case "nox": WidgetView(id: "nox", height: min(31, app.notch.height - 2 + (app.peek ? 5 : 0)), lively: app.peek)
-                default: WidgetView(id: left).id(left).transition(.soft())
+                case "nox": WidgetView(id: "nox", height: tall + (app.peek ? 4 : 0), lively: app.peek)
+                default: WidgetView(id: left, height: tall).id(left).transition(.soft())
                 }
-            }.font(.system(size: 11, weight: .medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(width: 42).animation(Ease.smooth, value: left)
+            }.font(.system(size: 11, weight: .medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(width: 38).animation(Ease.smooth, value: left)
             Spacer()
             ZStack {
                 switch right {
@@ -241,11 +243,11 @@ struct ClosedView: View {
                         Circle().fill(hex(0xFF5A5A)).frame(width: 6, height: 6)
                         Text(clock(app.now.timeIntervalSince(recorder.began))).contentTransition(.numericText())
                     }.minimumScaleFactor(0.7).lineLimit(1).transition(.soft())
-                default: WidgetView(id: right).id(right).transition(.soft())
+                default: WidgetView(id: right, height: tall).id(right).transition(.soft())
                 }
-            }.font(.system(size: 11, weight: .medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(width: 42).animation(Ease.smooth, value: right).animation(Ease.smooth, value: app.now).animation(Ease.smooth, value: agents.tally?.plus)
+            }.font(.system(size: 11, weight: .medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(width: 38).animation(Ease.smooth, value: right).animation(Ease.smooth, value: app.now).animation(Ease.smooth, value: agents.tally?.plus)
         }
-        .padding(.horizontal, 6).frame(maxHeight: .infinity)
+        .padding(.horizontal, 4).frame(maxHeight: .infinity)
         .contentShape(Rectangle()).tap { app.show(recorder.on ? .voice : agents.tally != nil ? .agents : app.tab) }
         .accessibilityElement(children: .combine).accessibilityLabel("Abrir Nox").accessibilityAddTraits(.isButton)
     }
@@ -330,6 +332,8 @@ struct HomeView: View {
     @ObservedObject var mail = Mailbox.shared
     @ObservedObject var hub = GitHub.shared
     @ObservedObject var codex = CodexPlan.shared
+    @ObservedObject var weather = Weather.shared
+    @ObservedObject var controls = Controls.shared
 
     /// La sesión que más importa ahora: la que te espera, la que trabaja o la que acaba de terminar.
     static func lead(_ all: [AgentSession], now: Date) -> AgentSession? {
@@ -364,7 +368,7 @@ struct HomeView: View {
                 HStack(spacing: 12) {
                     if let end = app.save.focusEnd { Hunting(end: end) }
                     else {
-                        Button { app.poke() } label: { Hero(width: 104, height: 95) }.buttonStyle(Press()).help("Acaricia a \(app.save.name), o arrástralo hasta una ventana para pasársela al chat")
+                        Button { app.poke() } label: { Hero(width: 90, height: 82) }.buttonStyle(Press()).help("Acaricia a \(app.save.name), o arrástralo hasta una ventana para pasársela al chat")
                             .simultaneousGesture(DragGesture(minimumDistance: 16).onChanged { _ in Carry.shared.begin() })
                         VStack(alignment: .leading, spacing: 5) {
                             if let s = lead {
@@ -391,48 +395,160 @@ struct HomeView: View {
                         Spacer(minLength: 0)
                     }
                 }
-            }.animation(Ease.smooth, value: lead?.state)
-            Card {
-                VStack(alignment: .leading, spacing: 9) {
-                    if music.app != nil {
-                        HStack(spacing: 9) {
-                            Button { app.tab = .music } label: {
-                                HStack(spacing: 9) {
-                                    Cover(size: 38, radius: 8)
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(music.title).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
-                                        Text(music.artist.isEmpty ? music.appName : music.artist).font(.system(size: 11)).foregroundStyle(soft).lineLimit(1)
-                                    }.contentTransition(.opacity).animation(Ease.smooth, value: music.title)
-                                    Spacer(minLength: 0)
-                                }.contentShape(Rectangle())
-                            }.buttonStyle(Press()).help("Ver el reproductor")
-                            Transport()
-                        }.transition(.soft(y: 8))
-                    } else if let n = next { nextRow(n, compact: false) }
-                    HStack(spacing: 12) {
-                        Meter(label: "CPU", value: mac.cpu, color: hex(0x5B95FF))
-                        Meter(label: "Memoria", value: mac.memory, color: hex(0xB79CF5))
-                        if mac.hasBattery { Meter(label: "Batería", value: mac.battery, color: mac.battery < 0.2 && !mac.charging ? hex(0xFF8A80) : hex(0x4CC38A), bolt: mac.charging) }
+            }.animation(Ease.smooth, value: lead?.state).frame(width: 278)
+            // A la derecha, cuatro tarjetas pequeñas: el día, lo siguiente, el Mac y lo que tienes a mano.
+            VStack(spacing: 8) {
+                HStack(spacing: 8) { today; upNext }
+                HStack(spacing: 8) {
+                    ZStack { if music.app != nil { playing.transition(.soft(y: 8)) } else { machine.transition(.soft(y: 8)) } }
+                    actions
+                }
+            }.animation(Ease.smooth, value: music.app).animation(Ease.smooth, value: chips.map(\.id))
+        }.onAppear { mail.tick(); Weather.shared.tick(home: true) }
+    }
+
+    /// Una de las tarjetas pequeñas del inicio.
+    private func tile<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        content().padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: 17, style: .continuous).fill(cardColor))
+    }
+    static let dayLine: DateFormatter = { let f = DateFormatter(); f.locale = Lang.locale; f.setLocalizedDateFormatFromTemplate("EEEEdMMM"); return f }()
+    /// Hoy: la fecha, el tiempo que hace y lo que llevas hecho.
+    private var today: some View {
+        let done = Week.today(app.save.days, now: app.now, room: 26), date = Self.dayLine.string(from: app.now)
+        return tile {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(verbatim: date.prefix(1).uppercased() + date.dropFirst()).font(.system(size: 12.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                if let n = weather.now {
+                    HStack(spacing: 5) {
+                        Image(systemName: Weather.icon(n.code, day: n.day)).symbolRenderingMode(.multicolor).font(.system(size: 15))
+                        Text(verbatim: Weather.degrees(n.temp, fahrenheit: app.save.fahrenheit)).font(.system(size: 15, weight: .semibold, design: .rounded))
+                        Text(L(Weather.words(n.code))).font(.system(size: 11.5)).foregroundStyle(soft).lineLimit(1)
                     }
-                    // Con música, lo siguiente y los contadores comparten una línea para que todo quepa.
-                    if music.app != nil, next != nil || !chips.isEmpty {
-                        HStack(spacing: 6) { if let n = next { nextRow(n, compact: true) }; Spacer(minLength: 4); chipRow }
-                    } else if music.app == nil, !chips.isEmpty { HStack(spacing: 6) { chipRow; Spacer(minLength: 0) } }
-                    Spacer(minLength: 0)
-                    if app.hunting { Button("Volver ya") { app.stopHunt() }.buttonStyle(Pill()) }
-                    else {
-                        HStack(spacing: 6) {
-                            Text("Cazar").font(.system(size: 12)).foregroundStyle(soft)
-                            ForEach([15, 25, 50], id: \.self) { m in Button("\(m) min") { app.hunt(m) }.buttonStyle(Pill()) }
-                        }.help("Te concentras y Nox sale a cazar. Vuelve con un regalo.")
-                    }
-                }.animation(Ease.smooth, value: music.app).animation(Ease.smooth, value: chips.map(\.id))
+                } else if app.save.place == nil {
+                    Button { SettingsModel.shared.query = ""; SettingsModel.shared.page = "widgets"; SettingsWindow.show() } label: {
+                        HStack(spacing: 5) { Image(systemName: "cloud.sun.fill").symbolRenderingMode(.multicolor).font(.system(size: 13)); Text("Pon tu ciudad").font(.system(size: 11.5, weight: .medium)).foregroundStyle(hex(0x8FB4FF)) }
+                    }.buttonStyle(Press()).help("Escribe tu ciudad en Ajustes para ver aquí el tiempo")
+                } else { HStack(spacing: 5) { Image(systemName: "cloud").font(.system(size: 13)).foregroundStyle(faint); Text("Mirando el tiempo…").font(.system(size: 11.5)).foregroundStyle(faint) } }
+                Spacer(minLength: 0)
+                // Lo que llevas hecho hoy; si aún nada, la ciudad del tiempo.
+                if !done.isEmpty { Text(verbatim: done).font(.system(size: 11)).foregroundStyle(soft).lineLimit(1).minimumScaleFactor(0.8) }
+                else if let p = app.save.place, weather.now != nil { Text(verbatim: p.name).font(.system(size: 11)).foregroundStyle(faint).lineLimit(1) }
             }
-        }.onAppear { mail.tick() }
+        }.contentShape(Rectangle()).onTapGesture { app.tab = .day }
+    }
+    /// Lo siguiente del día y los contadores de lo que te espera.
+    private var upNext: some View {
+        tile {
+            VStack(alignment: .leading, spacing: 6) {
+                if let n = next { nextRow(n, compact: false, join: false) }
+                else {
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark.circle").font(.system(size: 15)).foregroundStyle(hex(0x4CC38A)).frame(width: 16)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Nada pendiente").font(.system(size: 12.5, weight: .medium)).lineLimit(1)
+                            Text("Ni citas ni recordatorios").font(.system(size: 11)).foregroundStyle(soft).lineLimit(1)
+                        }
+                    }.contentShape(Rectangle()).tap { app.tab = .day }.help("Ver tu día")
+                }
+                Spacer(minLength: 0)
+                // Abajo, los contadores y, si la cita es una llamada que empieza ya, el botón para entrar.
+                let call = next.flatMap { n in n.date.timeIntervalSince(app.now) < 900 ? n.link : nil }
+                HStack(spacing: 5) {
+                    if chips.isEmpty, call == nil { Button("Apuntar algo") { app.tab = .day }.buttonStyle(.plain).font(.system(size: 11.5, weight: .medium)).foregroundStyle(hex(0x8FB4FF)).help("Escribe una cita o un recordatorio, como «dentista a las 17:00»") }
+                    chipRow
+                    Spacer(minLength: 0)
+                    if let call {
+                        Button { NSWorkspace.shared.open(call) } label: { Text("Entrar").font(.system(size: 12, weight: .semibold)).foregroundStyle(.black).padding(.horizontal, 11).frame(height: 24).background(Capsule().fill(.white)).contentShape(Capsule()) }
+                            .buttonStyle(Press()).lift(1.05)
+                    }
+                }
+            }
+        }
+    }
+    /// El Mac de un vistazo: tres anillos.
+    private var machine: some View {
+        tile {
+            HStack(spacing: 0) {
+                Ring(label: "CPU", value: mac.cpu, color: hex(0x5B95FF)).frame(maxWidth: .infinity)
+                Ring(label: "Memoria", value: mac.memory, color: hex(0xB79CF5)).frame(maxWidth: .infinity)
+                if mac.hasBattery { Ring(label: "Batería", value: mac.battery, color: mac.battery < 0.2 && !mac.charging ? hex(0xFF8A80) : hex(0x4CC38A), bolt: mac.charging).frame(maxWidth: .infinity) }
+                else { Ring(label: "Disco", value: 1 - mac.diskFree / max(1, mac.diskTotal), color: hex(0xFFB454)).frame(maxWidth: .infinity) }
+            }.frame(maxHeight: .infinity)
+        }.contentShape(Rectangle()).onTapGesture { app.tab = .mac }.help("Ver los controles del Mac")
+    }
+    /// Con música, lo que suena ocupa el sitio del Mac.
+    private var playing: some View {
+        tile {
+            VStack(alignment: .leading, spacing: 5) {
+                Button { app.tab = .music } label: {
+                    HStack(spacing: 8) {
+                        Cover(size: 30, radius: 7)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(music.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                            Text(music.artist.isEmpty ? music.appName : music.artist).font(.system(size: 10.5)).foregroundStyle(soft).lineLimit(1)
+                        }.contentTransition(.opacity).animation(Ease.smooth, value: music.title)
+                        Spacer(minLength: 0)
+                    }.contentShape(Rectangle())
+                }.buttonStyle(Press()).help("Ver el reproductor")
+                Spacer(minLength: 0)
+                HStack { Spacer(minLength: 0); Transport(); Spacer(minLength: 0) }
+            }
+        }
+    }
+    /// Lo que tienes a mano: salir de caza y cuatro interruptores.
+    private var actions: some View {
+        let c = Controls.shared
+        return tile {
+            VStack(alignment: .leading, spacing: 0) {
+                if app.hunting { Button("Volver ya") { app.stopHunt() }.buttonStyle(Pill()) }
+                else {
+                    HStack(spacing: 4) {
+                        Image(systemName: "moon.stars.fill").font(.system(size: 11)).foregroundStyle(hex(0xFFD27A)).frame(width: 16)
+                        ForEach([15, 25, 50], id: \.self) { m in
+                            Button { app.hunt(m) } label: { Text(verbatim: "\(m)").font(.system(size: 12, weight: .medium)).monospacedDigit().frame(width: 27, height: 24).background(Capsule().fill(raised)).contentShape(Capsule()) }
+                                .buttonStyle(Press()).lift(1.06).accessibilityLabel(L("Cazar \(m) minutos"))
+                        }
+                        Text("min").font(.system(size: 10.5)).foregroundStyle(faint)
+                    }.help("Te concentras y Nox sale a cazar. Vuelve con un regalo.")
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 5) {
+                    quick("timer", on: !app.save.timers.isEmpty, tint: hex(0xFFB454), help: app.save.timers.isEmpty ? "Temporizador de 5 minutos" : "Parar el temporizador") { if app.save.timers.isEmpty { app.startTimer(300) } else { app.stopTimers() } }
+                    quick(controls.awake ? "cup.and.saucer.fill" : "cup.and.saucer", on: controls.awake, tint: hex(0xFFB454), help: "No dormir") { c.setAwake(!c.awake) }
+                    quick(controls.dark ? "moon.fill" : "sun.max.fill", on: controls.dark, tint: hex(0x8B7BFF), help: "Modo oscuro") { c.setDark(!c.dark) }
+                    quick(controls.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", on: controls.muted, tint: hex(0xFF7A7A), help: "Silencio") { c.setMuted(!c.muted) }
+                }
+            }
+        }
+    }
+    private func quick(_ icon: String, on: Bool, tint: Color, help: String, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) {
+            Image(systemName: icon).contentTransition(.symbolEffect(.replace)).font(.system(size: 12, weight: .semibold)).foregroundStyle(on ? .white : soft)
+                .frame(width: 30, height: 26).background(Capsule().fill(on ? tint : raised)).contentShape(Capsule())
+        }.buttonStyle(Press()).lift(1.06).help(L(help)).accessibilityLabel(L(help)).accessibilityAddTraits(on ? .isSelected : []).animation(Ease.quick, value: on)
+    }
+    /// Un anillo que se llena con su dato, y el número dentro.
+    struct Ring: View {
+        let label: String, value: Double, color: Color
+        var bolt = false
+        var body: some View {
+            let v = min(1, max(0, value))
+            VStack(spacing: 4) {
+                ZStack {
+                    Circle().stroke(raised, lineWidth: 4)
+                    Circle().trim(from: 0, to: max(0.02, v)).stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90))
+                    if bolt { Image(systemName: "bolt.fill").font(.system(size: 10)).foregroundStyle(color) }
+                    else { Text(verbatim: "\(Int((v * 100).rounded()))").font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit().contentTransition(.numericText(value: v)) }
+                }.frame(width: 36, height: 36)
+                Text(L(label)).font(.system(size: 10)).foregroundStyle(soft).lineLimit(1)
+            }
+            .animation(Ease.smooth, value: v).accessibilityElement(children: .ignore).accessibilityLabel(Text(L(label) + ": \(Int((v * 100).rounded())) %"))
+        }
     }
 
     /// La próxima cita o recordatorio, con lo que falta. Si es una llamada que empieza ya, el botón para entrar.
-    @ViewBuilder private func nextRow(_ n: Next, compact: Bool) -> some View {
+    @ViewBuilder private func nextRow(_ n: Next, compact: Bool, join: Bool = true) -> some View {
         let left = n.date.timeIntervalSince(app.now), soon = left < 600, t = Self.until(n.date, now: app.now)
         HStack(spacing: compact ? 6 : 8) {
             if n.bell { Image(systemName: "bell.fill").font(.system(size: compact ? 10 : 13)).foregroundStyle(hex(0xFFD27A)).frame(width: compact ? 12 : 16) }
@@ -446,10 +562,10 @@ struct HomeView: View {
                     HStack(spacing: 4) {
                         Text(verbatim: t.prefix(1).uppercased() + t.dropFirst()).foregroundStyle(soon ? amber : soft).contentTransition(.numericText())
                         if left < 86400 { Text(verbatim: "· " + Day.hour.string(from: n.date)).foregroundStyle(faint) }
-                    }.font(.system(size: 11)).monospacedDigit().lineLimit(1)
+                    }.font(.system(size: 11)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 0)
-                if let link = n.link, left < 900 { Button("Entrar") { NSWorkspace.shared.open(link) }.buttonStyle(Pill(main: true)) }
+                if join, let link = n.link, left < 900 { Button("Entrar") { NSWorkspace.shared.open(link) }.buttonStyle(Pill(main: true)) }
             }
         }.contentShape(Rectangle()).tap { app.tab = .day }.help("Ver tu día").accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
     }
