@@ -224,13 +224,14 @@ struct WidgetView: View {
     var body: some View {
         switch id {
         case "nox": Hero(width: height * 34 / 31, height: height, fps: lively ? 60 : 24, badge: false, rest: !lively)
+        // Lo que ya salía antes de los widgets (los agentes, sus líneas de código y la música) se queda con su tamaño de siempre: discreto.
         case "agents":
             if let t = agents.tally {
-                VStack(spacing: -1 * k) { Text("+\(t.plus)").foregroundStyle(Self.green); Text("−\(t.minus)").foregroundStyle(hex(0xFF9C94)) }
-                    .font(.system(size: 12 * k, weight: .semibold, design: .rounded)).monospacedDigit().minimumScaleFactor(0.6).lineLimit(1)
-            } else { HStack(spacing: 3.5 * k) { ForEach(agents.shown.prefix(4)) { Circle().fill($0.color).frame(width: 8 * k, height: 8 * k) } } }
+                VStack(spacing: -1) { Text("+\(t.plus)").foregroundStyle(hex(0x6FD6A0)); Text("−\(t.minus)").foregroundStyle(hex(0xFF9C94)) }
+                    .font(.system(size: 10 * k, weight: .semibold)).monospacedDigit().minimumScaleFactor(0.6).lineLimit(1)
+            } else { HStack(spacing: 3 * k) { ForEach(agents.shown.prefix(4)) { Circle().fill($0.color).frame(width: 6 * k, height: 6 * k) } } }
         case "music":
-            if music.playing { HStack(spacing: 4 * k) { Cover(size: 24 * k, radius: 6 * k); Bars(color: music.tint).frame(width: 13 * k, height: 15 * k) } }
+            if music.playing { HStack(spacing: 5 * k) { Cover(size: 20 * k, radius: 5 * k); Bars(color: music.tint).frame(width: 15 * k, height: 13 * k) } }
             else { lone("music.note") }
         case "battery":
             if mac.hasBattery {
