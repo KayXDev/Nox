@@ -46,6 +46,8 @@ struct Save: Codable {
     var downloads = false
     /// Lo que se ve a cada lado del notch cerrado (los id de `Widget`), la ciudad del tiempo y en qué grados.
     var widgetLeft = "nox", widgetRight = "auto"
+    /// Un segundo widget por lado, que se turna con el primero; "none" es no turnarse.
+    var widgetLeft2 = "none", widgetRight2 = "none"
     var place: Weather.Place? = nil
     var fahrenheit = false
     var chatKey = Combo.chat, voiceKey = Combo.voice, chatOff = false, voiceOff = false
@@ -109,14 +111,14 @@ enum Store {
 }
 
 enum Tab: String, CaseIterable {
-    case home, chat, agents, day, files, cave, music, voice, mail, github
-    static let left: [Tab] = [.home, .chat, .agents, .day, .files, .cave], right: [Tab] = [.music, .voice, .mail, .github]
+    case home, chat, agents, day, files, cave, mac, music, voice, mail, github
+    static let left: [Tab] = [.home, .chat, .agents, .day, .files, .cave], right: [Tab] = [.mac, .music, .voice, .mail, .github]
     var icon: String {
-        ["home": "house.fill", "chat": "bubble.left.fill", "agents": "terminal.fill", "day": "calendar", "files": "tray.fill", "cave": "moon.stars.fill",
+        ["home": "house.fill", "chat": "bubble.left.fill", "agents": "terminal.fill", "day": "calendar", "files": "tray.fill", "cave": "moon.stars.fill", "mac": "switch.2",
          "music": "music.note", "voice": "waveform", "mail": "envelope.fill", "github": "arrow.triangle.branch"][rawValue]!
     }
     var title: String {
-        ["home": "Inicio", "chat": "Chat", "agents": "Agentes", "day": "Tu día", "files": "Archivos", "cave": "La cueva",
+        ["home": "Inicio", "chat": "Chat", "agents": "Agentes", "day": "Tu día", "files": "Archivos", "cave": "La cueva", "mac": "Controles",
          "music": "Música", "voice": "Voz y notas", "mail": "Correo", "github": "GitHub"][rawValue]!
     }
 }
@@ -349,7 +351,9 @@ final class NoxApp: ObservableObject {
     func second() {
         let t = Date()
         // En reposo basta con refrescar el reloj de vez en cuando.
-        if open || hunting || Recorder.shared.on || t.timeIntervalSince(now) >= 20 || Int(t.timeIntervalSince1970) / 60 != Int(now.timeIntervalSince1970) / 60 { now = t }
+        // Con dos widgets turnándose en un lado, también en cada relevo.
+        let relay = Widget.turning && Int(t.timeIntervalSince1970 / Widget.turn) != Int(now.timeIntervalSince1970 / Widget.turn)
+        if open || hunting || Recorder.shared.on || relay || t.timeIntervalSince(now) >= 20 || Int(t.timeIntervalSince1970) / 60 != Int(now.timeIntervalSince1970) / 60 { now = t }
         if flash != nil, t > flashEnd { flash = nil }
         turn(t); Ear.shared.tick()
         if save.clips { Clips.shared.tick() }

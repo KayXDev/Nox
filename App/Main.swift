@@ -49,6 +49,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if CommandLine.arguments.contains("--reabrir") { Permits.reopen(); return }
         if CommandLine.arguments.contains("--termtest") { Dev.termtest(); return }
         if CommandLine.arguments.contains("--updatetest") { Dev.updatetest(); return }
+        if CommandLine.arguments.contains("--soundinfo") { Dev.soundinfo(); return }
         if let i = CommandLine.arguments.firstIndex(of: "--pulltest"), CommandLine.arguments.count > i + 2 { Dev.pulltest(CommandLine.arguments[i + 1], CommandLine.arguments[i + 2]); return }
         if CommandLine.arguments.contains("--dictadotest") { Dev.reworktest(); return }
         if CommandLine.arguments.contains("--idiomas") { Task { let l = await Dictation.languages(); print("\(l.count) idiomas: " + l.map { "\($0.1) [\($0.0)]" }.joined(separator: ", ")); exit(0) }; RunLoop.main.run() }
@@ -93,7 +94,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         MacInfo.shared.refresh(); MacInfo.shared.watch()
         if !HookInstaller.connected.isEmpty { try? HookInstaller.refreshRelay() }
         Island.shared.start(); Agents.shared.start(); Music.shared.start(); Day.shared.start(); Ear.shared.watch()
-        menu(); shortcut(); Updater.shared.start(); SettingsWindow.dock()
+        menu(); shortcut(); Updater.shared.start(); Controls.shared.start(); SettingsWindow.dock()
         if CommandLine.arguments.contains("--gasto") { Dev.cost() }
         // Para medir el gasto con el panel abierto en una pestaña, como si tuvieras el cursor encima.
         if let i = CommandLine.arguments.firstIndex(of: "--abre"), i + 1 < CommandLine.arguments.count, let t = Tab(rawValue: CommandLine.arguments[i + 1]) {
@@ -231,7 +232,9 @@ enum Dev {
             ("03w-bienvenida-1", { Welcome.shared.step = 0; Welcome.shared.open = true }), ("03w-bienvenida-2", { Welcome.shared.step = 1 }),
             ("03w-bienvenida-3", { Welcome.shared.step = 2 }), ("03w-bienvenida-4", { Welcome.shared.step = 3 }), ("03w-bienvenida-5", { Welcome.shared.step = 4 }),
             ("03b-inicio-musica", { Welcome.shared.open = false; Welcome.shared.step = 0; song(true) }),
-            ("19-musica", { app.tab = .music }),
+            ("19a-controles", { Controls.shared.stage(); app.tab = .mac }),
+            ("19a-controles-2", { let c = Controls.shared; c.setAwake(true); c.setMuted(true); c.dark = false }),
+            ("19-musica", { let c = Controls.shared; c.setAwake(false); c.setMuted(false); app.tab = .music }),
             ("19b-sin-musica", { song(false) }),
             ("20-voz", { app.tab = .voice }),
             ("20b-notas", { let r = Recorder.shared; r.on = true; r.lines = [.init(mine: false, text: "¿Podemos tener el prototipo el jueves?"), .init(mine: true, text: "Sí, el jueves por la mañana te lo mando.")]; r.live = "Perfecto, entonces quedamos" }),
@@ -850,6 +853,40 @@ enum Dev {
             check("la ciudad y los widgets se guardan", round?.place == spot && round?.widgetLeft == "weather" && round?.widgetRight == "clock")
             (a.save.widgetLeft, a.save.widgetRight, a.save.place) = keep
         }
+        check("la velocidad y el sitio libre, en lo que quepa", Widget.speed(0) == "0K" && Widget.speed(340_000) == "340K" && ["1,2M", "1.2M"].contains(Widget.speed(1_200_000)) && Widget.speed(12_400_000) == "12M" && Widget.room(212.4) == "212G" && ["1,8T", "1.8T"].contains(Widget.room(1800)))
+        do {
+            let even = Date(timeIntervalSince1970: 1_600_000_000), odd = even.addingTimeInterval(Widget.turn)
+            let turns = [Widget.current("battery", "none", at: odd), Widget.current("battery", "clock", at: even), Widget.current("battery", "clock", at: odd), Widget.current("battery", "battery", at: odd), Widget.current("battery", "raro", at: odd), Widget.current("nox", "auto", at: odd)]
+            check("dos widgets en un lado se turnan; con uno solo, o con uno que no existe, no (\(turns))", turns == ["battery", "battery", "clock", "battery", "battery", "nox"])
+        }
+        do {
+            let even = Date(timeIntervalSince1970: 1_600_000_000), t = (0..<3).map { even.addingTimeInterval(Double($0) * Widget.turn) }
+            func r(_ main: String, _ second: String, _ agents: Bool, _ urgent: Bool = false) -> [String] { t.map { Widget.right(main: main, second: second, auto: agents ? "agents" : "battery", agents: agents, urgent: urgent, at: $0) } }
+            check("con un widget fijado, un agente trabajando se turna con él (\(r("weather", "none", true)))", Set(r("weather", "none", true)) == ["weather", "agents"] && r("weather", "none", false) == ["weather", "weather", "weather"])
+            check("con dos widgets y un agente se turnan los tres (\(r("weather", "clock", true)))", Set(r("weather", "clock", true)) == ["weather", "clock", "agents"] && Set(r("weather", "clock", false)) == ["weather", "clock"])
+            check("con «lo que toque» el agente sale él solo, sin repetirse", r("auto", "none", true) == ["agents", "agents", "agents"] && r("auto", "none", false) == ["battery", "battery", "battery"] && Set(r("auto", "clock", true)) == ["agents", "clock"])
+            check("si acaba de guardar cambios, pasa delante", r("weather", "clock", true, true) == ["agents", "agents", "agents"])
+        }
+        // Controles del Mac: en las pruebas no se toca el Mac de verdad
+        do {
+            let c = Controls.shared, a = NoxApp.shared, isl = Island.shared, keep = (a.tab, a.open)
+            check("las pruebas no tocan el volumen ni el aspecto de tu Mac", c.dry)
+            c.stage(volume: 0.62)
+            c.setVolume(1.4); let top = c.volume; c.setVolume(0.3); c.setMuted(true); let quiet = c.muted; c.setMuted(false)
+            c.choose(c.outputs[1]); let moved = c.output?.name
+            c.setAwake(true); let up = c.awake && c.awakeSince != nil; c.setAwake(false)
+            c.setDark(false); let light = !c.dark; c.setDark(true)
+            check("volumen, silencio, salida, no dormir y aspecto cambian lo que se ve (\(top) \(c.volume) \(quiet) \(moved ?? "?") \(up) \(light))", top == 1 && c.volume == 0.3 && quiet && !c.muted && moved == "AirPods Pro" && up && !c.awake && light && c.dark)
+            check("el altavoz se dibuja según lo alto que esté", [Controls.speaker(0, muted: false), Controls.speaker(0.2, muted: false), Controls.speaker(0.5, muted: false), Controls.speaker(0.9, muted: false), Controls.speaker(0.9, muted: true)] == ["speaker.slash.fill", "speaker.wave.1.fill", "speaker.wave.2.fill", "speaker.wave.3.fill", "speaker.slash.fill"])
+            let kinds: [UInt32] = [kAudioDeviceTransportTypeBuiltIn, kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypeAirPlay, kAudioDeviceTransportTypeUSB, kAudioDeviceTransportTypeVirtual, 0]
+            let icons = kinds.map { Controls.icon(transport: $0, name: "x") } + ["AirPods Max", "AirPods Pro de Ana", "AirPods", "HomePod", "External Headphones"].map { Controls.icon(transport: kAudioDeviceTransportTypeBuiltIn, name: $0) } + ["cup.and.saucer", "cup.and.saucer.fill", "sun.max.fill", "moon.fill", "speaker.wave.1.fill", "speaker.wave.3.fill"]
+            check("cada salida de sonido tiene su icono (\(icons.prefix(12)))", icons[1] == "headphones" && icons[2] == "display" && icons[7] == "airpodsmax" && icons[8] == "airpodspro" && icons[11] == "headphones" && icons.allSatisfy { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil })
+            let said = [Commands.run("no te duermas") != nil && c.awake, Commands.run("ya puedes dormir") != nil && !c.awake, Commands.run("keep awake") != nil && c.awake, Commands.run("you can sleep") != nil && !c.awake]
+            check("«no te duermas» y «ya puedes dormir», en los dos idiomas (\(said))", said.allSatisfy { $0 })
+            a.open = true; let sized = Tab.allCases.allSatisfy { a.tab = $0; return isl.size(.open).height > 150 }
+            check("todas las pestañas tienen su tamaño, la de controles también", sized && Tab.right.first == .mac && Tab.allCases.count == Tab.left.count + Tab.right.count)
+            (a.tab, a.open) = keep; c.stage()
+        }
         // La escena de la actualización
         do {
             let u = Updater.shared, isl = Island.shared, a = NoxApp.shared, keep = (a.open, a.toast)
@@ -1356,7 +1393,7 @@ enum Dev {
             app.listening = true  // Evita que se cierre porque el ratón está lejos.
             app.show(.home); try? await Task.sleep(for: .milliseconds(600))
             for (i, t) in Tab.left.enumerated().reversed() { await click(23 + CGFloat(i) * 31, 19); check("pestaña \(t.title)", app.tab == t) }
-            for (i, t) in Tab.right.enumerated() { await click(640 - 8 - 31 * 5 + 16 + CGFloat(i) * 31, 19); check("pestaña \(t.title)", app.tab == t) }
+            for (i, t) in Tab.right.enumerated() { await click(640 - 8 - 31 * CGFloat(Tab.right.count + 1) + 16 + CGFloat(i) * 31, 19); check("pestaña \(t.title)", app.tab == t) }
             app.show(.cave); try? await Task.sleep(for: .milliseconds(600))
             let fruit = app.save.fruit
             await click(382, 157); check("dar fruta", app.save.fruit == fruit - 1)

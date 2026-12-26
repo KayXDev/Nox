@@ -90,7 +90,7 @@ final class Island {
             let body: CGFloat
             if app.dragging { body = 150 }
             else if let ask = Agents.shared.asks.first { body = ask.height }
-            else { body = [.home: Welcome.shared.open ? 292 : Morning.shared.open ? 318 : 172, .chat: 318, .agents: Memory.shared.open ? 360 : Agents.shared.watching == nil ? 270 : 340, .day: 316, .files: 226, .cave: Closet.shared.open ? 340 : 268, .music: 184, .voice: 300, .mail: 318, .github: 240][app.tab]! }
+            else { body = [.home: Welcome.shared.open ? 292 : Morning.shared.open ? 318 : 172, .chat: 318, .agents: Memory.shared.open ? 360 : Agents.shared.watching == nil ? 270 : 340, .day: 316, .files: 226, .cave: Closet.shared.open ? 340 : 268, .mac: 204, .music: 184, .voice: 300, .mail: 318, .github: 240][app.tab]! }
             return CGSize(width: Self.openWidth, height: n.height + body + 8)
         case .toast, .dictation, .update: return CGSize(width: max(450, n.width + 90), height: n.height + 74)
         case .charge: return Charge.shared.size(n)

@@ -462,6 +462,8 @@ enum Commands {
         if has("sube (?:el )?volumen|volume up|louder|turn (?:it |the volume )?up") != nil { Script.run("set volume output volume ((output volume of (get volume settings)) + 12)"); return "Más alto." }
         if has("baja (?:el )?volumen|volume down|quieter|turn (?:it |the volume )?down") != nil { Script.run("set volume output volume ((output volume of (get volume settings)) - 12)"); return "Más bajo." }
         if has("silencio|silencia(?: el mac)?|mute(?: the mac)?") != nil { Script.run("set volume with output muted"); return "En silencio." }
+        if has("ya puedes dormir|puedes dormirte|deja de estar despierto|you can sleep|sleep normally|stop keeping (?:the mac )?awake") != nil { Controls.shared.setAwake(false); return "Vale, ya me duermo cuando toque." }
+        if has("no te duermas|no dormir|mantente despierto|quedate despierto|keep (?:the mac )?awake|stay awake|don'?t sleep") != nil { Controls.shared.setAwake(true); return "Me quedo despierto: ni la pantalla ni el Mac se duermen solos. Dime «ya puedes dormir» para quitarlo." }
         if let m = has("(?:pon(?:me)? |activa )?(?:el )?modo (oscuro|claro)") ?? has("(?:turn on |switch to |set )?(dark|light) mode") {
             let dark = m[1] == "oscuro" || m[1] == "dark"
             Script.run("tell application \"System Events\" to tell appearance preferences to set dark mode to \(dark)")

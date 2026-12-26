@@ -14,12 +14,54 @@ struct Widget: Identifiable, Equatable {
         Widget(id: "date", name: "Fecha", icon: "calendar"),
         Widget(id: "next", name: "Lo siguiente del día", icon: "bell.fill"),
         Widget(id: "music", name: "Música", icon: "music.note"),
+        Widget(id: "volume", name: "Volumen", icon: "speaker.wave.2.fill"),
+        Widget(id: "net", name: "Velocidad de red", icon: "arrow.down.circle"),
+        Widget(id: "disk", name: "Espacio libre", icon: "internaldrive"),
+        Widget(id: "weekday", name: "Día de la semana", icon: "calendar.day.timeline.left"),
+        Widget(id: "reminders", name: "Recordatorios", icon: "bell.badge.fill"),
+        Widget(id: "mail", name: "Correo sin leer", icon: "envelope.fill"),
+        Widget(id: "github", name: "Pull requests", icon: "arrow.triangle.branch"),
+        Widget(id: "awake", name: "No dormir", icon: "cup.and.saucer.fill"),
         Widget(id: "none", name: "Nada", icon: "circle.slash"),
     ]
     /// A la izquierda puede ir Nox; a la derecha, «lo que toque», que va cambiando solo según lo que pase.
     static let left: [Widget] = all.filter { $0.id != "auto" }
     static let right: [Widget] = all.filter { $0.id != "nox" }
     static func known(_ id: String, _ list: [Widget], or fallback: String) -> String { list.contains { $0.id == id } ? id : fallback }
+    /// Lo que puede turnarse con el widget de un lado: cualquiera menos Nox y «lo que toque»; «Nada» es no turnarse.
+    static let extra: [Widget] = all.filter { $0.id != "nox" && $0.id != "auto" }
+    /// Cada cuánto cambia un lado que tiene dos widgets.
+    static let turn = 8.0
+    /// El que toca ahora en un lado: el principal o, si has puesto otro, el que le releva a ratos.
+    static func current(_ main: String, _ other: String, at t: Date) -> String {
+        let second = known(other, extra, or: "none")
+        return second == "none" || second == main || Int(t.timeIntervalSince1970 / turn) % 2 == 0 ? main : second
+    }
+    /// Lo que se ve a la derecha. Un agente trabajando no se pierde por haber fijado otro widget: se turna con él,
+    /// y si acaba de guardar cambios o te está esperando, pasa delante. Con «lo que toque» ya sale él solo.
+    static func right(main: String, second: String, auto: String, agents: Bool, urgent: Bool, at t: Date) -> String {
+        let m = known(main, right, or: "auto"), s = known(second, extra, or: "none")
+        if urgent { return "agents" }
+        var turns = [m == "auto" ? auto : m]
+        if s != "none", s != m { turns.append(s) }
+        if agents, !turns.contains("agents") { turns.append("agents") }
+        return turns[Int(t.timeIntervalSince1970 / turn) % turns.count]
+    }
+    /// ¿Hay algún lado donde se turnen cosas? Entonces el reloj del notch cerrado tiene que avanzar en cada relevo.
+    @MainActor static var turning: Bool {
+        let s = NoxApp.shared.save
+        return s.widgetLeft2 != "none" || s.widgetRight2 != "none" || (s.widgetRight != "auto" && Agents.shared.busy)
+    }
+    /// «1,2M», «340K»: lo que baja por segundo, en lo que quepa.
+    static func speed(_ bytes: Double) -> String {
+        let k = bytes / 1000
+        if k < 1 { return "0K" }
+        if k < 1000 { return "\(Int(k.rounded()))K" }
+        let m = k / 1000
+        return m < 10 ? String(format: "%.1fM", locale: Lang.locale, m) : "\(Int(m.rounded()))M"
+    }
+    /// «212G», «1,8T»: el sitio que queda.
+    static func room(_ gb: Double) -> String { gb >= 1000 ? String(format: "%.1fT", locale: Lang.locale, gb / 1000) : "\(Int(gb.rounded()))G" }
 }
 
 /// El tiempo que hace en la ciudad que escribas. Se pregunta a Open-Meteo, que no pide cuenta ni clave; no se usa tu ubicación.
@@ -35,7 +77,7 @@ final class Weather: ObservableObject {
     private var failed = 0
 
     /// ¿Hay algún sitio donde se vaya a ver? Si no, no se pregunta nada.
-    var wanted: Bool { let s = NoxApp.shared.save; return s.place != nil && (s.widgetLeft == "weather" || s.widgetRight == "weather") }
+    var wanted: Bool { let s = NoxApp.shared.save; return s.place != nil && [s.widgetLeft, s.widgetRight, s.widgetLeft2, s.widgetRight2].contains("weather") }
 
     nonisolated static func icon(_ code: Int, day: Bool) -> String {
         switch code {
@@ -133,6 +175,10 @@ struct WidgetView: View {
     @ObservedObject var agents = Agents.shared
     @ObservedObject var weather = Weather.shared
     @ObservedObject var day = Day.shared
+    @ObservedObject var controls = Controls.shared
+    @ObservedObject var mail = Mailbox.shared
+    @ObservedObject var hub = GitHub.shared
+    static let weekday: DateFormatter = { let f = DateFormatter(); f.locale = Lang.locale; f.setLocalizedDateFormatFromTemplate("EEEd"); return f }()
     static let date: DateFormatter = { let f = DateFormatter(); f.locale = Lang.locale; f.setLocalizedDateFormatFromTemplate("dMMM"); return f }()
     /// «12 m», «2 h», «3 d»: lo que falta, en lo que quepa.
     static func short(_ d: Date, now: Date) -> String {
@@ -171,8 +217,24 @@ struct WidgetView: View {
             if let n = HomeView.next(event: day.next, reminder: app.save.reminders.first) {
                 HStack(spacing: 3) { Image(systemName: n.bell ? "bell.fill" : "calendar").font(.system(size: 9)).foregroundStyle(n.color); Text(Self.short(n.date, now: app.now)).foregroundStyle(soft) }
             } else { Image(systemName: "calendar").font(.system(size: 12)).foregroundStyle(faint) }
+        case "volume":
+            HStack(spacing: 2) {
+                Image(systemName: Controls.speaker(controls.volume, muted: controls.muted)).font(.system(size: 9.5)).foregroundStyle(controls.muted ? hex(0xFF8A80) : faint)
+                if !controls.muted { Text("\(Int((controls.volume * 100).rounded()))").foregroundStyle(soft) }
+            }
+        case "net": HStack(spacing: 1) { Image(systemName: "arrow.down").font(.system(size: 8, weight: .bold)).foregroundStyle(mac.netDown > 50_000 ? hex(0x6FD6A0) : faint); Text(Widget.speed(mac.netDown)).foregroundStyle(soft) }
+        case "disk": HStack(spacing: 2) { Image(systemName: "internaldrive").font(.system(size: 9)).foregroundStyle(faint); Text(Widget.room(mac.diskFree)).foregroundStyle(mac.diskFree / max(1, mac.diskTotal) < 0.1 ? hex(0xFF8A80) : soft) }
+        case "weekday": Text(Self.weekday.string(from: app.now).replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: "")).foregroundStyle(soft)
+        case "reminders": count("bell.fill", app.save.reminders.count, hex(0xFFD27A))
+        case "mail": count("envelope.fill", mail.letters.filter { !$0.read }.count, hex(0x5B95FF))
+        case "github": count("arrow.triangle.branch", hub.mine.count + hub.review.count, hex(0xB79CF5))
+        case "awake": Image(systemName: controls.awake ? "cup.and.saucer.fill" : "cup.and.saucer").font(.system(size: 12)).foregroundStyle(controls.awake ? hex(0xFFB454) : faint)
         default: EmptyView()
         }
+    }
+    /// Un icono con su cuenta; a cero, el icono apagado y sin número.
+    private func count(_ icon: String, _ n: Int, _ tint: Color) -> some View {
+        HStack(spacing: 3) { Image(systemName: icon).font(.system(size: 9.5)).foregroundStyle(n > 0 ? tint : faint); if n > 0 { Text("\(min(n, 99))").foregroundStyle(soft) } }
     }
     private func gauge(_ icon: String, _ v: Double) -> some View {
         HStack(spacing: 2) { Image(systemName: icon).font(.system(size: 9)).foregroundStyle(faint); Text("\(Int((min(1, max(0, v)) * 100).rounded()))%").foregroundStyle(load(v)) }
@@ -184,10 +246,10 @@ struct WidgetPreview: View {
     @ObservedObject var app = NoxApp.shared
     var body: some View {
         HStack(spacing: 0) {
-            WidgetView(id: app.save.widgetLeft, height: 24).frame(width: 46)
+            WidgetView(id: Widget.current(app.save.widgetLeft, app.save.widgetLeft2, at: app.now), height: 24).frame(width: 46)
             RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color(white: 0.16)).frame(width: 110, height: 22)
                 .overlay { Text("notch").font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.35)) }
-            WidgetView(id: app.save.widgetRight == "auto" ? (MacInfo.shared.hasBattery ? "battery" : "clock") : app.save.widgetRight, height: 24).frame(width: 46)
+            WidgetView(id: { let w = Widget.current(app.save.widgetRight, app.save.widgetRight2, at: app.now); return w == "auto" ? (MacInfo.shared.hasBattery ? "battery" : "clock") : w }(), height: 24).frame(width: 46)
         }
         .font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
         .padding(.horizontal, 6).frame(height: 32).background(Capsule().fill(.black)).environment(\.colorScheme, .dark)

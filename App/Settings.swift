@@ -245,9 +245,11 @@ struct SettingsView: View {
             if hit("widgets widget notch izquierda derecha lado batería hora reloj tiempo clima procesador memoria fecha música siguiente siempre a la vista visible esconderse") { Section {
                 LabeledContent("Así se ve") { WidgetPreview() }
                 Picker("A la izquierda", selection: $app.save.widgetLeft) { ForEach(Widget.left) { w in Label(w.id == "nox" ? app.save.name : L(w.name), systemImage: w.icon).tag(w.id) } }
+                if app.save.widgetLeft != "none" { Picker("Se turna con", selection: $app.save.widgetLeft2) { ForEach(Widget.extra.filter { $0.id != app.save.widgetLeft }) { w in Label(L(w.id == "none" ? "Nadie" : w.name), systemImage: w.icon).tag(w.id) } } }
                 Picker("A la derecha", selection: $app.save.widgetRight) { ForEach(Widget.right) { w in Label(L(w.name), systemImage: w.icon).tag(w.id) } }
+                if app.save.widgetRight != "none" { Picker("Se turna con", selection: $app.save.widgetRight2) { ForEach(Widget.extra.filter { $0.id != app.save.widgetRight }) { w in Label(L(w.id == "none" ? "Nadie" : w.name), systemImage: w.icon).tag(w.id) } } }
                 if app.hasNotch { Toggle("Siempre a la vista", isOn: Binding(get: { !app.save.hideIdle }, set: { app.save.hideIdle = !$0 })) }
-            } header: { head("En el notch") } footer: { Text("Elige qué se ve a cada lado del notch cuando está cerrado. Con «Siempre a la vista» apagado, solo asoman cuando pasa algo: un agente trabajando, música, una grabación. Una caza o una grabación en marcha se ven siempre a la derecha.") } }
+            } header: { head("En el notch") } footer: { Text("Elige qué se ve a cada lado del notch cuando está cerrado. Con «Siempre a la vista» apagado, solo asoman cuando pasa algo: un agente trabajando, música, una grabación. Una caza o una grabación en marcha se ven siempre a la derecha. Si pones dos en un lado, se turnan cada pocos segundos. Un agente trabajando también se turna con lo que tengas a la derecha, para que no te lo pierdas.") } }
             if hit("widgets tiempo clima ciudad temperatura grados celsius fahrenheit open-meteo lluvia") { Section {
                 HStack {
                     TextField("Ciudad", text: $m.city, prompt: Text("Madrid")).onSubmit { Task { await weather.find(m.city) } }

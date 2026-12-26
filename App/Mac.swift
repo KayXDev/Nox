@@ -16,6 +16,9 @@ final class MacInfo: ObservableObject {
     @Published var memory = 0.0
     @Published var diskFree = 0.0
     @Published var diskTotal = 1.0
+    @Published var netDown = 0.0          // bytes por segundo que bajan
+    @Published var netUp = 0.0
+    private var traffic: (down: UInt64, up: UInt64, at: Date)?
     var idle = 0.0
     private var diskChecked = Date.distantPast
     private var before: (used: Double, total: Double)?
@@ -181,7 +184,33 @@ final class MacInfo: ObservableObject {
         AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &out, DispatchQueue.main) { _, _ in MainActor.assumeIsolated { MacInfo.shared.route() } }
     }
 
+    /// Lo que ha entrado y salido por la red desde que arrancó el Mac, sumando wifi, cable y el móvil compartido.
+    nonisolated static func traffic() -> (down: UInt64, up: UInt64) {
+        var head: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&head) == 0 else { return (0, 0) }
+        defer { freeifaddrs(head) }
+        var down: UInt64 = 0, up: UInt64 = 0, p = head
+        while let a = p {
+            let flags = Int32(a.pointee.ifa_flags), name = String(cString: a.pointee.ifa_name)
+            if let sa = a.pointee.ifa_addr, sa.pointee.sa_family == UInt8(AF_LINK), flags & IFF_UP != 0, flags & IFF_LOOPBACK == 0, name.hasPrefix("en") || name.hasPrefix("pdp_ip"), let d = a.pointee.ifa_data {
+                let s = d.assumingMemoryBound(to: if_data.self).pointee
+                down += UInt64(s.ifi_ibytes); up += UInt64(s.ifi_obytes)
+            }
+            p = a.pointee.ifa_next
+        }
+        return (down, up)
+    }
+    /// La velocidad sale de comparar dos lecturas. Los contadores dan la vuelta cada 4 GB: esa lectura se salta.
+    func net(now: Date = Date()) {
+        let t = Self.traffic()
+        if let b = traffic, t.down >= b.down, t.up >= b.up {
+            let dt = now.timeIntervalSince(b.at)
+            if dt > 0.5 { netDown = Double(t.down - b.down) / dt; netUp = Double(t.up - b.up) / dt }
+        }
+        traffic = (t.down, t.up, now)
+    }
     func refresh() {
+        net()
         idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         power(); if watching { lid() }
         var load = host_cpu_load_info(), n = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.size / MemoryLayout<integer_t>.size)

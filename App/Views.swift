@@ -209,12 +209,13 @@ struct ClosedView: View {
     private var auto: String { agents.busy ? "agents" : music.playing ? "music" : mac.hasBattery ? "battery" : "clock" }
     /// La caza y la grabación mandan sobre lo que hayas elegido: son cosas que has puesto en marcha tú y hay que verlas.
     private var left: String {
-        let w = Widget.known(app.save.widgetLeft, Widget.left, or: "nox")
+        let w = Widget.current(Widget.known(app.save.widgetLeft, Widget.left, or: "nox"), app.save.widgetLeft2, at: app.now)
         return app.hunting ? "moon" : w == "nox" && app.onDesktop ? "away" : w
     }
     private var right: String {
-        let w = Widget.known(app.save.widgetRight, Widget.right, or: "auto")
-        return app.hunting ? "hunt" : recorder.on ? "record" : w == "auto" ? auto : w
+        if app.hunting { return "hunt" }
+        if recorder.on { return "record" }
+        return Widget.right(main: app.save.widgetRight, second: app.save.widgetRight2, auto: auto, agents: agents.busy, urgent: agents.busy && agents.tally != nil, at: app.now)
     }
     var body: some View {
         HStack {
@@ -305,6 +306,7 @@ struct OpenView: View {
         case .day: DayView()
         case .files: FilesView()
         case .cave: CaveView()
+        case .mac: ControlsView()
         case .music: MusicView()
         case .voice: VoiceView()
         case .mail: MailView()

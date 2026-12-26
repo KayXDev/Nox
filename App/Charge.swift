@@ -1216,7 +1216,9 @@ extension Dev {
                    ("hecho", "Un agente termina", "Confeti, el visto y lo último que ha dicho"), ("aviso", "Un recordatorio vence", "Suena la campana con lo que tenías apuntado"),
                    ("pantalla", "Una pantalla se conecta", "Se dibuja, se enciende y Nox la saluda"), ("descarga", "Una descarga termina", "El archivo cae en la isla con su nombre y su tamaño"),
                    ("tarde", "Fin de la jornada", "Se pone el sol y Nox te cuenta lo que has hecho hoy"), ("update", "Una versión nueva", "Nox se la come: baja, se instala y vuelve a abrirse"),
-                   ("widgets", "Widgets en el notch", "Elige qué se ve a cada lado: batería, hora, tiempo, procesador…")]
+                   ("widgets", "Widgets en el notch", "Elige qué se ve a cada lado: batería, hora, tiempo, procesador…"),
+                   ("controles", "Controles del Mac", "Volumen, salida de sonido, modo oscuro y no dormir, sin salir del notch"),
+                   ("agente", "Un agente trabajando", "Aunque tengas un widget fijado, el aviso del agente se turna con él")]
         let hour = Int(env["NOX_HOUR"] ?? "") ?? 9
         Task { @MainActor in
             @MainActor func wait(_ s: Double) async { try? await Task.sleep(for: .milliseconds(Int(s * 1000))) }
@@ -1228,10 +1230,28 @@ extension Dev {
                 cap.title = title; cap.text = text; await wait(0.9)
                 marks.append("\(style)\t\(String(format: "%.2f", reel.now))")
                 if style == "update" { Updater.shared.rehearse("1.1.0"); await wait(8.6); continue }
+                if style == "controles" {
+                    let c = Controls.shared
+                    c.stage(volume: 0.35); c.dark = false; app.show(.mac, focus: false); await wait(1.6)
+                    for v in [0.45, 0.58, 0.72] { c.setVolume(v); await wait(0.28) }
+                    await wait(0.7); c.setDark(true); await wait(1.0); c.setAwake(true); await wait(1.0); c.choose(c.outputs[1]); await wait(1.1); c.setMuted(true); await wait(1.2); c.setMuted(false); await wait(0.9)
+                    app.close(); await wait(1.0); continue
+                }
+                if style == "agente" {
+                    // Un widget fijado a la derecha y un agente que se pone a trabajar: el puntito se turna con el tiempo.
+                    let ag = Agents.shared
+                    app.save.hideIdle = false; Weather.shared.stage(Weather.Now(temp: 21.4, code: 1, day: true)); app.save.widgetLeft = "nox"; app.save.widgetRight = "weather"; await wait(2.0)
+                    var a = AgentSession(id: "a", agent: "Claude Code", project: "my-shop", cwd: "/tmp/my-shop", state: .working); a.live = true
+                    var b = AgentSession(id: "b", agent: "Codex", project: "blog", cwd: "/tmp/blog", state: .thinking); b.live = true
+                    ag.sessions = [a, b]
+                    for _ in 0..<26 { app.second(); await wait(1.0) }
+                    ag.sessions = []; await wait(1.5); continue
+                }
                 if style == "widgets" {
                     let mac = MacInfo.shared
                     app.save.hideIdle = false; Weather.shared.stage(Weather.Now(temp: 21.4, code: 1, day: true)); mac.hasBattery = true; mac.battery = 0.82; mac.charging = false; mac.cpu = 0.37; mac.memory = 0.58
-                    for (l, r) in [("nox", "battery"), ("nox", "weather"), ("nox", "clock"), ("weather", "date"), ("nox", "cpu"), ("battery", "memory"), ("nox", "next"), ("nox", "weather")] {
+                    Controls.shared.stage(); mac.netDown = 2_340_000; mac.diskFree = 212; mac.diskTotal = 494; app.save.reminders = [Reminder(text: "A", date: Date().addingTimeInterval(4000)), Reminder(text: "B", date: Date().addingTimeInterval(9000))]
+                    for (l, r) in [("nox", "weather"), ("nox", "volume"), ("nox", "net"), ("weekday", "disk"), ("nox", "reminders"), ("weather", "battery"), ("awake", "clock"), ("nox", "cpu")] {
                         app.save.widgetLeft = l; app.save.widgetRight = r; await wait(1.5)
                     }
                     continue
