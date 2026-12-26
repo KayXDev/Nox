@@ -53,6 +53,7 @@ h2 { font-size: clamp(27px, 4vw, 38px); letter-spacing: -0.015em; margin: 0 0 10
 .moments .card div { padding: 14px 16px 16px; }
 .moments .card h3 { font-size: 16.5px; margin-bottom: 3px; }
 .moments .card p { font-size: 14px; }
+.tools .card video { aspect-ratio: 9 / 4; }
 .more { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px 34px; margin: 38px 0 0; padding: 0; list-style: none; }
 .more li { padding-left: 22px; position: relative; color: var(--soft); font-size: 16px; }
 .more li::before { content: ""; position: absolute; left: 0; top: 0.62em; width: 8px; height: 8px; border-radius: 50%; background: var(--coral); }
@@ -77,6 +78,7 @@ footer a { color: var(--text); }
     <a class="brand" href="#top"><img src="Assets/icon.png" alt="">Nox</a>
     <nav>
       <a class="hide" href="#features">Features</a>
+      <a class="hide" href="#widgets">Widgets</a>
       <a class="hide" href="#moments">Moments</a>
       <a class="hide" href="#install">Install</a>
       <a class="hide" href="#privacy">Privacy</a>
@@ -97,7 +99,7 @@ footer a { color: var(--text); }
       </div>
       <p class="meta">Free and open source · Apple silicon · macOS 26 or later · with or without a notch</p>
       <div class="film">
-        <video src="Assets/launch.mp4" poster="Assets/launch.jpg" autoplay muted loop playsinline controls aria-label="A two-minute tour of Nox: the greeting, coding agents and permission requests, live code changes, the chat with web search, the calendar, the weekly summary, music, dictation, mail, the clipboard, the small moments and the pet"></video>
+        <video src="Assets/launch.mp4" poster="Assets/launch.jpg" autoplay muted loop playsinline controls aria-label="A tour of Nox in under three minutes: the greeting, coding agents and permission requests, live code changes, the chat with web search, the calendar, the weekly summary, music, dictation, mail, the clipboard, the small moments, the pet, the notch widgets, the volume, timers, the Mac controls and an update installing"></video>
       </div>
     </div>
   </div>
@@ -124,6 +126,21 @@ footer a { color: var(--text); }
         <li><b>Full-screen friendly.</b> It does not take the keyboard away from your game or video.</li>
         <li><b>Native.</b> Written in Swift, with no dependencies, in English and Spanish.</li>
       </ul>
+    </div>
+  </section>
+
+  <section id="widgets">
+    <div class="wrap">
+      <h2>Widgets and controls</h2>
+      <p class="sub">Choose what the closed notch shows, and reach your Mac's switches without leaving it.</p>
+      <div class="grid moments tools">
+        <article class="card"><video src="Assets/tools/widgets.mp4" autoplay muted loop playsinline preload="metadata" aria-label="The closed notch showing, in turn, the weather, the volume, the network speed, the date and free space, reminders, the battery and the processor load"></video><div><h3>Notch widgets</h3><p>Weather, battery, time, network speed, free space, reminders and more. Pick one for each side, or two that take turns, and keep them always visible or only when something happens.</p></div></article>
+        <article class="card"><video src="Assets/tools/controls.mp4" autoplay muted loop playsinline preload="metadata" aria-label="The Controls tab: the volume slider moves, dark mode and keep awake turn on, and the sound output switches to AirPods Pro"></video><div><h3>Mac controls</h3><p>Volume and mute, where the sound plays, dark mode, keep the Mac awake and turn the display off, all in one tab.</p></div></article>
+        <article class="card"><video src="Assets/tools/volume.mp4" autoplay muted loop playsinline preload="metadata" aria-label="A volume bar drops out of the notch and follows each key press; muted, it turns red and Nox falls asleep"></video><div><h3>Volume in the notch</h3><p>Turn it up, down or mute and the notch shows it, with Nox listening along.</p></div></article>
+        <article class="card"><video src="Assets/tools/timer.mp4" autoplay muted loop playsinline preload="metadata" aria-label="A countdown runs in the closed notch, turns red in the last seconds and ends with a ringing bell"></video><div><h3>Quick timers</h3><p>One click, or “timer 10 minutes” in the chat. The countdown stays in the notch and a bell rings when it ends.</p></div></article>
+        <article class="card"><video src="Assets/tools/update.mp4" autoplay muted loop playsinline preload="metadata" aria-label="Nox eats a new version while a bar fills with the megabytes downloaded, then installs it and shows a green tick"></video><div><h3>Updates you can watch</h3><p>The download fills up megabyte by megabyte, then the install and a green tick before Nox reopens.</p></div></article>
+        <article class="card"><video src="Assets/tools/agent.mp4" autoplay muted loop playsinline preload="metadata" aria-label="With the weather pinned on the right, two dots for the working agents take turns with it"></video><div><h3>Agents stay in sight</h3><p>Even with a widget pinned, a working agent takes turns with it, so you always know when one is busy.</p></div></article>
+      </div>
     </div>
   </section>
 

@@ -454,6 +454,7 @@
 "Correos sin leer" = "Unread emails";
 "Cortar" = "Cut";
 "Crea un bot hablando con @BotFather en Telegram, pega aquí su token y escríbele un mensaje. Te avisa cuando un agente termina, falla o te espera: solo el proyecto, el agente y qué pasa, nunca código ni lo que ha escrito. Los permisos se siguen aprobando en el Mac. El token se guarda en el Llavero." = "Create a bot by talking to @BotFather on Telegram, paste its token here and send it a message. It tells you when an agent finishes, fails or is waiting for you: only the project, the agent and what's happening, never code or what it has written. Permissions are still approved on the Mac. The token is saved in the Keychain.";
+"Creador" = "Maker";
 "Crear reglas para ordenar" = "Create sorting rules";
 "Cristal" = "Crystal";
 "Cría" = "Baby";
@@ -504,6 +505,7 @@
 "Dictar en cualquier app" = "Dictate in any app";
 "Dictar: pulsa, habla y vuelve a pulsar." = "Dictate: press, speak and press again.";
 "Dime" = "Tell me";
+"Dime cuánto: por ejemplo, temporizador 10 minutos." = "Tell me how long: for example, timer 10 minutes.";
 "Dirección" = "Address";
 "Documentos" = "Documents";
 "Dos atajos que funcionan desde cualquier app. Puedes cambiarlos en Ajustes." = "Two shortcuts that work from any app. You can change them in Settings.";
@@ -522,7 +524,9 @@
 "El micrófono del Mac se queda abierto y macOS muestra un punto naranja en la barra de menús. Lo que oye se convierte en texto en el Mac y se olvida; solo lo que dices después de «Oye %@» puede ir a Claude, si es una pregunta. Para una voz mejor: en Ajustes del Sistema, Accesibilidad, Contenido leído, abre «Voz del sistema», entra en gestionar voces y descarga en Español una «mejorada» o «premium»; Nox la usa sola. Las de Siri no sirven: macOS no las presta a otras apps. No escucha con la pantalla apagada ni durante una llamada." = "The Mac's microphone stays open and macOS shows an orange dot in the menu bar. What it hears is turned into text on the Mac and forgotten; only what you say after “Hey %@” can go to Claude, if it's a question. For a better voice: in System Settings, Accessibility, Spoken Content, open “System voice”, go to manage voices and download an “enhanced” or “premium” one in Spanish; Nox uses it on its own. Siri voices won't work: macOS doesn't lend them to other apps. It doesn't listen with the screen off or during a call.";
 "El micrófono del Mac se queda abierto y macOS muestra un punto naranja en la barra de menús. Lo que oye se convierte en texto en el Mac y se olvida; solo lo que dices después de «Oye %lld» puede ir a Claude, si es una pregunta. Para una voz mejor: en Ajustes del Sistema, Accesibilidad, Contenido leído, abre «Voz del sistema», entra en gestionar voces y descarga en Español una «mejorada» o «premium»; Nox la usa sola. Las de Siri no sirven: macOS no las presta a otras apps. No escucha con la pantalla apagada ni durante una llamada." = "The Mac's microphone stays open and macOS shows an orange dot in the menu bar. What it hears is turned into text on the Mac and forgotten; only what you say after “Hey %lld” can go to Claude, if it's a question. For a better voice: in System Settings, Accessibility, Spoken Content, open “System voice”, go to manage voices and download an “enhanced” or “premium” one in Spanish; Nox uses it on its own. Siri voices won't work: macOS doesn't lend them to other apps. It doesn't listen with the screen off or during a call.";
 "El primero que haya" = "First one available";
+"El que me toque" = "Whichever I earn";
 "El tiempo" = "Weather";
+"El volumen, al cambiarlo" = "The volume, when you change it";
 "Elegir" = "Choose";
 "Elegir archivos o carpeta" = "Choose files or folder";
 "Elegir archivos o carpeta…" = "Choose files or folder…";
@@ -531,6 +535,7 @@
 "Elige la carpeta donde guardar los repos que clones desde Nox" = "Choose the folder where repos you clone from Nox are kept";
 "Elige qué se ve a cada lado del notch cuando está cerrado. Con «Siempre a la vista» apagado, solo asoman cuando pasa algo: un agente trabajando, música, una grabación. Una caza o una grabación en marcha se ven siempre a la derecha. Si pones dos en un lado, se turnan cada pocos segundos. Un agente trabajando también se turna con lo que tengas a la derecha, para que no te lo pierdas." = "Choose what shows on each side of the notch when it is closed. With “Always visible” off, they only appear when something is happening: an agent working, music, a recording. A hunt or a recording in progress always shows on the right. If you put two on one side, they take turns every few seconds. A working agent also takes turns with whatever you have on the right, so you do not miss it.";
 "Elige un correo" = "Pick an email";
+"Emblema" = "Emblem";
 "Empezar" = "Get started";
 "Empieza en %@ min" = "Starts in %@ min";
 "Empieza en %lld min" = "Starts in %lld min";
@@ -649,6 +654,7 @@
 "Guitarra" = "Guitar";
 "Guárdale la fruta para luego." = "Save the fruit for later.";
 "Ha terminado." = "It's done.";
+"Hace falta el permiso de Accesibilidad: dáselo en la página Permisos." = "This needs the Accessibility permission: grant it on the Permissions page.";
 "Has estado fuera %@" = "You were away %@";
 "Has estado fuera %lld" = "You were away %lld";
 "Has llegado al límite de %@. Espera un poco y prueba otra vez." = "You've reached the %@ limit. Wait a bit and try again.";
@@ -706,6 +712,7 @@
 "Ir a %lld y quitarla de la lista" = "Go to %lld and remove it from the list";
 "Joven" = "Young";
 "Jugar" = "Play";
+"Juguetón" = "Playful";
 "LM Studio (en tu Mac)" = "LM Studio (on your Mac)";
 "La API de Claude está saturada ahora mismo. Prueba en un momento." = "The Claude API is overloaded right now. Try again in a moment.";
 "La API respondió con un error %@. %@" = "The API responded with error %@. %@";
@@ -771,6 +778,7 @@
 "Lo que guarda %lld" = "What %lld keeps";
 "Lo que habéis hecho estos siete días, con una gráfica por día" = "What you two did these seven days, with a bar per day";
 "Lo que hizo Claude" = "What Claude did";
+"Lo que lleva en la frente. «El que me toque» sale de lo que más haces con él." = "What it wears on its forehead. “Whichever I earn” comes from what you do most with it.";
 "Lo que toque" = "Whatever is happening";
 "Lo siguiente del día" = "Next up today";
 "Lo verás en Archivos → Copiado. Se guardan los últimos 30 solo en la memoria: no se escriben en disco, no se envían a ningún modelo y se olvidan al cerrar Nox. Lo que copian los gestores de contraseñas no se guarda." = "You'll find it in Files → Copied. The last 30 are kept in memory only: they are not written to disk, never sent to a model, and forgotten when Nox quits. What password managers copy is never kept.";
@@ -853,6 +861,7 @@
 "No hay correos. Comprueba que tu cuenta está añadida en la app Mail." = "There are no emails. Check that your account is added in the Mail app.";
 "No hay ningún ajuste con «%@»." = "There's no setting matching “%@”.";
 "No hay ningún ajuste con «%lld»." = "There's no setting matching “%lld”.";
+"No hay ningún temporizador en marcha." = "There is no timer running.";
 "No hay transcripción para tu idioma." = "There's no transcription for your language.";
 "No he encontrado ningún agente en este Mac. Cuando instales uno, conéctalo en Ajustes." = "I haven't found any agent on this Mac. When you install one, connect it in Settings.";
 "No he guardado ninguna nota." = "I didn't save any notes.";
@@ -900,6 +909,7 @@
 "No tienes ninguna abierta." = "You have none open.";
 "No veo ningún mensaje. Escribe algo a tu bot desde Telegram y pulsa otra vez." = "I don't see any messages. Send your bot something from Telegram and click again.";
 "Noche" = "Night";
+"Nocturno" = "Night owl";
 "Nombre" = "Name";
 "Notas" = "Notes";
 "Notas de llamadas" = "Call notes";
@@ -920,6 +930,7 @@
 "Orejas" = "Ears";
 "Otra app está usando el micrófono" = "Another app is using the microphone";
 "Otra app ya usa ese atajo." = "Another app already uses that shortcut.";
+"Otra vez" = "Again";
 "Otros" = "Others";
 "Otros: " = "Others: ";
 "Oye %@" = "Hey %@";
@@ -1033,6 +1044,7 @@
 "Quitar %lld" = "Remove %lld";
 "Quitar de aquí" = "Remove from here";
 "Quitar de la lista. Vuelve cuando le escribas" = "Remove from the list. It comes back when you write to it";
+"Quitar el aviso de volumen de macOS" = "Hide the macOS volume overlay";
 "Quitar el silencio" = "Unmute";
 "Quitar esta regla" = "Remove this rule";
 "Quitar la bandera" = "Remove flag";
@@ -1091,6 +1103,7 @@
 "Saludar al abrir el Mac" = "Say hello when you open your Mac";
 "Se abre la app de Claude con todo escrito. Pulsa Intro allí para empezar." = "The Claude app opens with everything typed in. Press Return there to start.";
 "Se abre una terminal con todo escrito. Pulsa Intro allí para empezar." = "A terminal opens with everything typed in. Press Return there to start.";
+"Se acabó el tiempo" = "Time is up";
 "Se añadirán avisos (hooks) para %@ eventos en:" = "Hooks for %@ events will be added to:";
 "Se añadirán avisos (hooks) para %lld eventos en:" = "Hooks for %lld events will be added to:";
 "Se cortó la respuesta." = "The response was cut off.";
@@ -1103,11 +1116,13 @@
 "Se queda a mano" = "Stays handy";
 "Se quitarán solo los hooks de Nox. Antes se guarda una copia de tus ajustes." = "Only Nox's hooks will be removed. A copy of your settings is saved first.";
 "Se turna con" = "Takes turns with";
+"Se ve en la frente cuando llega a adulto, en el nivel 6." = "It shows on the forehead once it is an adult, at level 6.";
 "Se verá al volver a abrir %@." = "You'll see it after reopening %@.";
 "Se verá al volver a abrir %lld." = "You'll see it after reopening %lld.";
 "Seguir en Claude" = "Continue in Claude";
 "Seguir en VS Code" = "Continue in VS Code";
 "Seleccionar todo" = "Select all";
+"Sereno" = "Calm";
 "Sesiones de Claude Code desde ayer" = "Claude Code sessions since yesterday";
 "Sesión" = "Session";
 "Si Nox ya sale activado en la lista, quítalo con «−», vuelve a añadirlo y pulsa Reabrir Nox." = "If Nox already shows as turned on in the list, remove it with “−”, add it again and click Reopen Nox.";
@@ -1146,6 +1161,7 @@
 "Suena por" = "Playing through";
 "Sugerir un descanso" = "Suggest a break";
 "Suéltame encima de la ventana que quieras enseñarle al chat." = "Drop me on top of the window you want to show the chat.";
+"También en el chat: «temporizador 10 minutos» o «avísame en 5 minutos»" = "Also in the chat: “timer 10 minutes” or “tell me in 5 minutes”";
 "También pide: %@" = "Also asks for: %@";
 "También pide: %lld" = "Also asks for: %lld";
 "También respondo a: " = "I also answer to: ";
@@ -1180,6 +1196,10 @@
 "Telegram no reconoce ese token. Cópialo otra vez desde BotFather." = "Telegram doesn't recognize that token. Copy it again from BotFather.";
 "Telegram respondió con un error: %@" = "Telegram replied with an error: %@";
 "Telegram respondió con un error: %lld" = "Telegram replied with an error: %lld";
+"Temporizador" = "Timer";
+"Temporizador de %@ en marcha. Te aviso al acabar." = "A %@ timer is running. I will tell you when it ends.";
+"Temporizador de %lld en marcha. Te aviso al acabar." = "A %lld timer is running. I will tell you when it ends.";
+"Temporizador parado." = "Timer stopped.";
 "Tener a %@ en el Dock" = "Keep %@ in the Dock";
 "Tener a %lld en el Dock" = "Keep %lld in the Dock";
 "Termina la grabación para poder dictar." = "Finish the recording to be able to dictate.";

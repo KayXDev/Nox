@@ -138,12 +138,13 @@ struct IslandView: View {
     @ObservedObject var welcome = Welcome.shared
     @ObservedObject var charge = Charge.shared
     @ObservedObject var updater = Updater.shared
+    @ObservedObject var controls = Controls.shared
     @Namespace private var space
 
     var body: some View {
         // `stage` y `size` son lo que hay dentro; `look` y `outline`, la silueta, que al abrir arranca un fotograma después.
         let stage = Island.shared.stage, size = Island.shared.size, look = Island.shared.outlineStage, outline = Island.shared.outline, hidden = look == .hidden
-        let shape = NotchShape(radius: look == .open ? 28 : look == .charge ? charge.radius : look == .toast || look == .dictation || look == .update ? 24 : look == .tab ? 10 : 13, ear: hidden ? 0 : look == .tab ? 6 : NotchShape.ear)
+        let shape = NotchShape(radius: look == .open ? 28 : look == .charge ? charge.radius : look == .toast || look == .dictation || look == .update ? 24 : look == .volume ? 20 : look == .tab ? 10 : 13, ear: hidden ? 0 : look == .tab ? 6 : NotchShape.ear)
         ZStack(alignment: .top) {
             // Cada pantalla nace con su tamaño final: crece la silueta, no se recoloca el texto.
             switch stage {
@@ -152,6 +153,7 @@ struct IslandView: View {
             case .dictation: Group { if ear.awake { EarView() } else { DictationView() } }.frame(width: size.width, height: size.height).transition(Self.enter)
             case .charge: ChargeView().frame(width: size.width, height: size.height).transition(Self.enter)
             case .update: UpdateView().frame(width: size.width, height: size.height).transition(Self.enter)
+            case .volume: VolumeView().frame(width: size.width, height: size.height).transition(Self.enter)
             case .closed: ClosedView().frame(width: size.width, height: size.height).transition(Self.enter)
             case .tab: NubView().frame(width: size.width, height: size.height).transition(Self.enter)
             case .hidden: EmptyView()
@@ -166,7 +168,7 @@ struct IslandView: View {
         .onDrop(of: [.fileURL], isTargeted: Binding(get: { app.dragging }, set: { if $0 { app.dragging = true; app.toast = nil; app.open = true } })) { _ in false }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background { ChargeGlow() }
-        .animation(look == .open || look == .toast || look == .charge || look == .update ? Ease.open : Ease.close, value: outline)
+        .animation(look == .open || look == .toast || look == .charge || look == .update || look == .volume ? Ease.open : Ease.close, value: outline)
         // Detrás del notch ya no se ve, pero sí saldría en una captura de pantalla: se apaga cuando termina de encogerse.
         .opacity(hidden ? 0 : 1).animation(hidden ? .easeOut(duration: 0.12).delay(0.40) : .linear(duration: 0.02), value: hidden)
         .foregroundStyle(.white)
@@ -215,7 +217,8 @@ struct ClosedView: View {
     private var right: String {
         if app.hunting { return "hunt" }
         if recorder.on { return "record" }
-        return Widget.right(main: app.save.widgetRight, second: app.save.widgetRight2, auto: auto, agents: agents.busy, urgent: agents.busy && agents.tally != nil, at: app.now)
+        let left = app.save.timers.first.map { $0.end.timeIntervalSince(app.now) }
+        return Widget.right(main: app.save.widgetRight, second: app.save.widgetRight2, auto: auto, agents: agents.busy, urgent: agents.busy && agents.tally != nil, timer: left, at: app.now)
     }
     var body: some View {
         HStack {

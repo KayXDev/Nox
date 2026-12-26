@@ -58,9 +58,25 @@ struct ClosetView: View {
                             }
                         }
                     }
+                    title("Emblema").padding(.top, 4)
+                    HStack(spacing: 5) {
+                        ForEach(Save.marks, id: \.id) { m in
+                            let on = app.save.mark == m.id
+                            Button { app.save.mark = m.id } label: {
+                                VStack(spacing: 3) {
+                                    Image(systemName: m.icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(on ? .white : soft).frame(height: 16)
+                                    Text(L(m.name)).font(.system(size: 9.5, weight: .medium)).foregroundStyle(on ? .white : faint).lineLimit(1).minimumScaleFactor(0.7)
+                                }
+                                .padding(.vertical, 6).padding(.horizontal, 3).frame(maxWidth: .infinity)
+                                .background(RoundedRectangle(cornerRadius: 11).fill(hex(0x212228)))
+                                .overlay { RoundedRectangle(cornerRadius: 11).strokeBorder(on ? .white : .clear, lineWidth: 1.5) }
+                            }.buttonStyle(Press()).help(L(m.name)).accessibilityLabel(L(m.name)).accessibilityAddTraits(on ? .isSelected : [])
+                        }
+                    }
+                    Text(L(app.save.stage == .adult ? "Lo que lleva en la frente. «El que me toque» sale de lo que más haces con él." : "Se ve en la frente cuando llega a adulto, en el nivel 6.")).font(.system(size: 10.5)).foregroundStyle(faint)
                 }
             }
-        }.animation(Ease.quick, value: app.save.outfit).animation(Ease.quick, value: app.save.skin)
+        }.animation(Ease.quick, value: app.save.outfit).animation(Ease.quick, value: app.save.skin).animation(Ease.quick, value: app.save.mark)
     }
     private func title(_ t: String) -> some View { Text(L(t)).font(.system(size: 11, weight: .semibold)).foregroundStyle(soft) }
     private func tile(_ name: String, on: Bool, skin: Skin, wears: String, level: Int? = nil, height: CGFloat = 44, act: @escaping () -> Void) -> some View {

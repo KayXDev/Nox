@@ -22,6 +22,7 @@ struct Widget: Identifiable, Equatable {
         Widget(id: "mail", name: "Correo sin leer", icon: "envelope.fill"),
         Widget(id: "github", name: "Pull requests", icon: "arrow.triangle.branch"),
         Widget(id: "awake", name: "No dormir", icon: "cup.and.saucer.fill"),
+        Widget(id: "timer", name: "Temporizador", icon: "timer"),
         Widget(id: "none", name: "Nada", icon: "circle.slash"),
     ]
     /// A la izquierda puede ir Nox; a la derecha, «lo que toque», que va cambiando solo según lo que pase.
@@ -39,18 +40,21 @@ struct Widget: Identifiable, Equatable {
     }
     /// Lo que se ve a la derecha. Un agente trabajando no se pierde por haber fijado otro widget: se turna con él,
     /// y si acaba de guardar cambios o te está esperando, pasa delante. Con «lo que toque» ya sale él solo.
-    static func right(main: String, second: String, auto: String, agents: Bool, urgent: Bool, at t: Date) -> String {
+    /// Una cuenta atrás en marcha (`timer`: los segundos que le quedan) también se turna, y en los últimos diez segundos se queda fija.
+    static func right(main: String, second: String, auto: String, agents: Bool, urgent: Bool, timer: Double? = nil, at t: Date) -> String {
         let m = known(main, right, or: "auto"), s = known(second, extra, or: "none")
+        if let timer, timer <= 10 { return "timer" }
         if urgent { return "agents" }
         var turns = [m == "auto" ? auto : m]
         if s != "none", s != m { turns.append(s) }
+        if timer != nil, !turns.contains("timer") { turns.append("timer") }
         if agents, !turns.contains("agents") { turns.append("agents") }
         return turns[Int(t.timeIntervalSince1970 / turn) % turns.count]
     }
     /// ¿Hay algún lado donde se turnen cosas? Entonces el reloj del notch cerrado tiene que avanzar en cada relevo.
     @MainActor static var turning: Bool {
         let s = NoxApp.shared.save
-        return s.widgetLeft2 != "none" || s.widgetRight2 != "none" || (s.widgetRight != "auto" && Agents.shared.busy)
+        return s.widgetLeft2 != "none" || s.widgetRight2 != "none" || !s.timers.isEmpty || (s.widgetRight != "auto" && Agents.shared.busy)
     }
     /// «1,2M», «340K»: lo que baja por segundo, en lo que quepa.
     static func speed(_ bytes: Double) -> String {
@@ -228,6 +232,11 @@ struct WidgetView: View {
         case "reminders": count("bell.fill", app.save.reminders.count, hex(0xFFD27A))
         case "mail": count("envelope.fill", mail.letters.filter { !$0.read }.count, hex(0x5B95FF))
         case "github": count("arrow.triangle.branch", hub.mine.count + hub.review.count, hex(0xB79CF5))
+        case "timer":
+            if let c = app.save.timers.first {
+                let left = c.end.timeIntervalSince(app.now)
+                Text(verbatim: Countdown.clock(left)).foregroundStyle(left <= 10 ? hex(0xFF8A80) : hex(0xFFB454)).contentTransition(.numericText(countsDown: true))
+            } else { Image(systemName: "timer").font(.system(size: 12)).foregroundStyle(faint) }
         case "awake": Image(systemName: controls.awake ? "cup.and.saucer.fill" : "cup.and.saucer").font(.system(size: 12)).foregroundStyle(controls.awake ? hex(0xFFB454) : faint)
         default: EmptyView()
         }

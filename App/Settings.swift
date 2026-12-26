@@ -105,6 +105,11 @@ struct SettingsView: View {
                 Toggle("Un agente que termina", isOn: $app.save.cheer)
                 Toggle("Un recordatorio que vence", isOn: $app.save.remind)
                 Toggle("Una descarga que termina", isOn: $app.save.downloads)
+                Toggle("El volumen, al cambiarlo", isOn: $app.save.volumeHud)
+                if app.save.volumeHud {
+                    Toggle("Quitar el aviso de volumen de macOS", isOn: $app.save.volumeKeys)
+                    if app.save.volumeKeys, !AXIsProcessTrusted() { Text("Hace falta el permiso de Accesibilidad: dáselo en la página Permisos.").font(.callout).foregroundStyle(.secondary) }
+                }
                 Toggle("El final de la jornada", isOn: $app.save.dayEnd)
                 if app.save.dayEnd { Picker("A partir de las", selection: $app.save.dayEndHour) { ForEach(15..<24, id: \.self) { Text("\($0):00").tag($0) } } }
                 LabeledContent("Verlas ahora") {
@@ -115,6 +120,8 @@ struct SettingsView: View {
                         Button("Agente") { Charge.shared.cheer(project: app.save.name, agent: "Claude Code", line: L("Listo: he arreglado el fallo y pasan todas las pruebas."), plus: 128, minus: 34, sound: true) }
                         Button("Recordatorio") { Charge.shared.remind(L("Llamar al dentista para cambiar la cita"), at: Date(), sound: true) }
                         Button("Descarga") { Charge.shared.download(URL(fileURLWithPath: NSHomeDirectory() + "/Downloads/" + L("Informe trimestral.pdf")), size: 48_200_000, sound: true) }
+                        Button("Volumen") { Controls.shared.pop() }
+                        Button("Temporizador") { Charge.shared.timeUp("10 min", at: Date(), sound: true) }
                         Button("Actualización") { Updater.shared.rehearse() }
                         Button("Fin de la jornada") { let line = Week.today(app.save.days); Charge.shared.evening(line.isEmpty ? "\(L("Tareas")): 5 · \(L("Foco")): 1 h 20 min" : line, at: Date(), sound: true) }
                     }.fixedSize()

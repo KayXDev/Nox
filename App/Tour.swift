@@ -360,6 +360,32 @@ extension Dev {
 
             if launch {
                 app.save.skin = "coral"; app.save.outfit = "none"
+                let c = Controls.shared
+                scene("widgets", "Widgets in the notch", "Weather, battery, time, network speed: pick what sits on each side")
+                app.save.hideIdle = false; Weather.shared.stage(Weather.Now(temp: 21.4, code: 1, day: true)); c.stage(); mac.netDown = 2_340_000
+                for (l, r) in [("nox", "weather"), ("nox", "net"), ("weekday", "battery"), ("nox", "cpu"), ("weather", "clock")] { app.save.widgetLeft = l; app.save.widgetRight = r; await hold(1.05) }
+                app.save.widgetLeft = "nox"; app.save.widgetRight = "weather"
+
+                scene("volumen", "Volume, in the notch", "Turn it up, down or mute and see it right there")
+                c.stage(volume: 0.3); app.save.volumeHud = true; await hold(0.5)
+                for _ in 0..<7 { c.pressed(.up, fine: false); await hold(0.16) }
+                await hold(0.7); c.pressed(.mute, fine: false); await hold(1.1); c.pressed(.mute, fine: false); await hold(2.2)
+
+                scene("temporizador", "Quick timers", "A countdown in the notch and a bell when it ends")
+                app.save.remind = true; app.save.widgetRight = "timer"; await hold(0.4); app.startTimer(5)
+                for _ in 0..<12 { app.second(); await hold(0.5) }
+                await hold(Charge.length("aviso") - 0.6); app.toast = nil; app.save.widgetRight = "weather"
+
+                scene("controles", "Mac controls", "Volume, sound output, dark mode and keep awake, one tab away")
+                c.stage(volume: 0.4); c.dark = false; app.tab = .mac; app.open = true; await hold(1.5)
+                for v in [0.5, 0.62, 0.74] { c.setVolume(v); await hold(0.25) }
+                await hold(0.5); c.setDark(true); await hold(0.8); c.setAwake(true); await hold(0.8); c.choose(c.outputs[1]); await hold(1.3)
+                app.open = false; c.setAwake(false); await hold(0.9)
+
+                scene("update", "Updates you can watch", "The download fills up, installs, and Nox reopens")
+                Updater.shared.rehearse("2.0.0"); await hold(8.3)
+                app.save.hideIdle = true; app.save.widgetRight = "auto"; app.toast = nil; await hold(0.6)
+
                 scene("tarde", "And at the end of the day", "The sun sets and Nox tells you what you got done")
                 await hold(0.5); Charge.shared.evening("\(L("Tareas")): 5 · \(L("Foco")): 1 h 20 min", at: cal.date(bySettingHour: 19, minute: 0, second: 0, of: Date())!); await hold(Charge.length("tarde") + 0.2)
                 scene("fin", "Nox", "Free and open source · github.com/KayXDev/Nox"); cap.big = true; app.feel(.love, 4); await hold(3.6)

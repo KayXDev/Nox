@@ -18,6 +18,10 @@ final class Controls: ObservableObject {
     @Published var awake = false
     @Published var awakeSince: Date?
     @Published var note = ""
+    @Published var hud = false             // el volumen se está viendo en la isla
+    private var hudTurn = 0
+    private var primed = false             // ya se leyó una vez: lo de antes no cuenta como cambio
+    private var tap: CFMachPort?
     /// En las pruebas, el vídeo y las capturas no se toca el Mac de verdad: los botones solo cambian lo que se ve.
     var dry = Updater.testing
     private var assertion = IOPMAssertionID(0)
@@ -85,10 +89,14 @@ final class Controls: ObservableObject {
         guard !dry else { return }
         outputs = Self.devices()
         guard let d = Self.defaultOutput() else { current = 0; canVolume = false; return }
+        let before = (current, volume, muted)
         current = d
         if let v = Self.number(d, Self.level, Float32(0)) { volume = Double(min(1, max(0, v))); canVolume = true } else { canVolume = false }
         muted = (Self.number(d, Self.silence, UInt32(0)) ?? 0) != 0
         follow(d)
+        // Un cambio en la misma salida (las teclas, otra app) se enseña en la isla; cambiar de salida ya tiene su escena.
+        if primed, before.0 == d, canVolume, abs(before.1 - volume) > 0.004 || before.2 != muted { pop() }
+        primed = true
     }
     /// Se entera al momento si subes el volumen con las teclas o cambias de salida en otro sitio.
     func start() {
@@ -111,13 +119,70 @@ final class Controls: ObservableObject {
         watched = d; block = fresh
     }
 
+    /// Enseña el volumen en la isla un momento. Con el panel abierto no hace falta: ya se ve lo que haces.
+    func pop() {
+        let app = NoxApp.shared
+        guard app.save.volumeHud, !app.open else { return }
+        hud = true; hudTurn += 1; let mine = hudTurn
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { MainActor.assumeIsolated { if self.hudTurn == mine { self.hud = false } } }
+    }
+
+    // MARK: Las teclas de volumen
+
+    enum MediaKey: Equatable { case up, down, mute }
+    /// Lo que dice un evento de tecla especial: cuál es y si se está pulsando. Las demás (brillo, música) no son cosa de Nox.
+    nonisolated static func mediaKey(subtype: Int, data1: Int) -> (key: MediaKey, down: Bool)? {
+        guard subtype == 8 else { return nil }
+        let code = (data1 & 0xFFFF0000) >> 16, down = ((data1 & 0xFF00) >> 8) == 0xA
+        switch code { case 0: return (.up, down); case 1: return (.down, down); case 7: return (.mute, down); default: return nil }
+    }
+    /// Un paso de volumen, como el de macOS: dieciséis de abajo arriba; con Mayúsculas y Opción, cuatro veces más fino.
+    nonisolated static func stepped(_ v: Double, up: Bool, fine: Bool) -> Double {
+        let n: Double = fine ? 64 : 16
+        return min(1, max(0, ((v * n).rounded() + (up ? 1 : -1)) / n))
+    }
+    func pressed(_ key: MediaKey, fine: Bool) {
+        switch key {
+        case .mute: setMuted(!muted)
+        case .up: setVolume(Self.stepped(muted ? 0 : volume, up: true, fine: fine))
+        case .down: setVolume(Self.stepped(volume, up: false, fine: fine))
+        }
+        pop()
+    }
+    /// Si lo eliges, Nox atiende él las teclas de volumen: así no sale el aviso de macOS encima del suyo. Hace falta el permiso de Accesibilidad.
+    func watchKeys(_ on: Bool) {
+        if !on {
+            if let tap { CGEvent.tapEnable(tap: tap, enable: false); CFMachPortInvalidate(tap); self.tap = nil }
+            return
+        }
+        guard tap == nil, !dry, AXIsProcessTrusted() else { return }
+        let callback: CGEventTapCallBack = { _, type, event, _ in
+            let pass = Unmanaged.passUnretained(event)
+            guard Thread.isMainThread else { return pass }
+            return MainActor.assumeIsolated {
+                let c = Controls.shared
+                // macOS apaga la escucha si alguna vez tarda: se vuelve a encender.
+                if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput { if let t = c.tap { CGEvent.tapEnable(tap: t, enable: true) }; return pass }
+                guard type.rawValue == 14, c.canVolume, c.current != 0, let e = NSEvent(cgEvent: event), let k = Controls.mediaKey(subtype: Int(e.subtype.rawValue), data1: e.data1) else { return pass }
+                if k.down { c.pressed(k.key, fine: e.modifierFlags.contains(.shift) && e.modifierFlags.contains(.option)) }
+                return nil
+            }
+        }
+        guard let t = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: CGEventMask(1 << 14), callback: callback, userInfo: nil) else { return }
+        CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, t, 0), .commonModes)
+        CGEvent.tapEnable(tap: t, enable: true); tap = t
+    }
+    var keysOn: Bool { tap != nil }
+    /// Se llama cada pocos segundos: recoge un permiso recién dado o un ajuste recién cambiado.
+    func tick() { let s = NoxApp.shared.save; watchKeys(s.volumeHud && s.volumeKeys) }
+
     func setVolume(_ v: Double) {
         let v = min(1, max(0, v))
         volume = v
-        guard !dry, current != 0 else { return }
-        if !Self.put(current, Self.level, Float32(v)) { canVolume = false; return }
         // Subir el volumen desde el silencio lo quita, como hacen las teclas.
         if muted, v > 0 { setMuted(false) }
+        guard !dry, current != 0 else { return }
+        if !Self.put(current, Self.level, Float32(v)) { canVolume = false }
     }
     func setMuted(_ on: Bool) {
         muted = on
@@ -192,12 +257,66 @@ extension Dev {
     }
 }
 
+/// El volumen en la isla: Nox escucha, el altavoz cambia con lo alto que esté y la barra se mueve con cada pulsación.
+struct VolumeView: View {
+    @ObservedObject var c = Controls.shared
+    @ObservedObject var app = NoxApp.shared
+    var body: some View {
+        let v = c.muted ? 0 : c.volume, off = c.muted || c.volume <= 0.001
+        HStack(spacing: 9) {
+            Hero(mood: off ? .sleep : v > 0.8 ? .dance : .listen, width: 31, height: 28)
+            Image(systemName: Controls.speaker(c.volume, muted: c.muted)).contentTransition(.symbolEffect(.replace)).font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(off ? ControlsView.rose : .white).frame(width: 22)
+            GeometryReader { g in
+                Capsule().fill(.white.opacity(0.16)).overlay(alignment: .leading) {
+                    Capsule().fill(LinearGradient(colors: off ? [faint, faint] : [.white.opacity(0.85), .white], startPoint: .leading, endPoint: .trailing)).frame(width: max(6, g.size.width * v))
+                }
+            }.frame(height: 6)
+            Text(verbatim: off ? "0" : "\(Int((v * 100).rounded()))").font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(off ? ControlsView.rose : soft)
+                .frame(width: 26, alignment: .trailing).contentTransition(.numericText(value: v))
+        }
+        .animation(.spring(response: 0.26, dampingFraction: 0.82), value: v).animation(Ease.quick, value: off)
+        .padding(.horizontal, 16).padding(.top, app.notch.height - 2).frame(maxHeight: .infinity)
+        .accessibilityElement(children: .ignore).accessibilityLabel(Text(L("Volumen") + ": " + (off ? L("Silencio") : "\(Int((v * 100).rounded())) %")))
+    }
+}
+
+/// La cuenta atrás, en la pestaña de controles: de un clic se pone una; en marcha, se ve lo que queda.
+struct TimerStrip: View {
+    @ObservedObject var app = NoxApp.shared
+    static let tint = hex(0xFFB454)
+    var body: some View {
+        HStack(spacing: 8) {
+            if let c = app.save.timers.first {
+                let left = c.end.timeIntervalSince(app.now)
+                Image(systemName: "timer").font(.system(size: 14, weight: .semibold)).foregroundStyle(Self.tint).frame(width: 20)
+                Text(verbatim: Countdown.clock(left)).font(.system(size: 17, weight: .semibold, design: .rounded)).monospacedDigit().contentTransition(.numericText(countsDown: true)).animation(Ease.quick, value: Int(left))
+                Text(verbatim: (c.label.isEmpty ? Countdown.span(c.seconds) : c.label) + (app.save.timers.count > 1 ? "  +\(app.save.timers.count - 1)" : "")).font(.system(size: 11.5)).foregroundStyle(soft).lineLimit(1)
+                GeometryReader { g in
+                    Capsule().fill(.white.opacity(0.13)).overlay(alignment: .leading) { Capsule().fill(Self.tint).frame(width: max(5, g.size.width * min(1, max(0, 1 - left / max(1, c.seconds))))) }
+                }.frame(height: 5).animation(.linear(duration: 1), value: Int(left))
+                Button("+1 min") { app.extendTimer() }.buttonStyle(Pill())
+                Button("Parar") { app.stopTimers() }.buttonStyle(Pill())
+            } else {
+                Image(systemName: "timer").font(.system(size: 14, weight: .semibold)).foregroundStyle(soft).frame(width: 20)
+                Text("Temporizador").font(.system(size: 12.5, weight: .semibold))
+                Spacer(minLength: 4)
+                ForEach([1, 5, 10, 15, 30], id: \.self) { m in Button("\(m) min") { app.startTimer(Double(m) * 60) }.buttonStyle(Pill()) }
+            }
+        }
+        .padding(.horizontal, 12).frame(height: 38)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(cardColor))
+        .help("También en el chat: «temporizador 10 minutos» o «avísame en 5 minutos»")
+    }
+}
+
 /// La pestaña de controles: a la izquierda el sonido, a la derecha los interruptores.
 struct ControlsView: View {
     @ObservedObject var c = Controls.shared
     @ObservedObject var app = NoxApp.shared
     static let sky = hex(0x5B95FF), night = hex(0x8B7BFF), coffee = hex(0xFFB454), rose = hex(0xFF7A7A)
     var body: some View {
+        VStack(spacing: 8) {
         HStack(spacing: 8) {
             Card {
                 VStack(alignment: .leading, spacing: 9) {
@@ -254,6 +373,8 @@ struct ControlsView: View {
                     Switch(icon: "display", title: "Apagar pantalla", state: "Ahora", on: false, tint: Self.sky) { c.screenOff() }
                 }
             }.frame(width: 300)
+        }
+        TimerStrip()
         }
         .onAppear { c.refresh() }
     }

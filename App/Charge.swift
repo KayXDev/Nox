@@ -56,7 +56,7 @@ extension Charge {
     /// ¿Hay sitio para una escena? Con algo delante, o con «Reducir movimiento», no.
     @MainActor var free: Bool {
         let app = NoxApp.shared
-        return !on && !Ease.calm && !app.open && app.toast == nil && !Dictation.shared.floating && !Ear.shared.awake && !Island.shared.overFullScreen
+        return !on && !Ease.calm && !app.open && app.toast == nil && !Controls.shared.hud && Updater.shared.phase == .idle && !Dictation.shared.floating && !Ear.shared.awake && !Island.shared.overFullScreen
     }
     /// Queda poca batería: Nox se queda sin fuerzas y la barra se vacía hasta lo que hay.
     func low(level: Double, minutes: Int? = nil, sound: Bool = false) {
@@ -71,6 +71,11 @@ extension Charge {
         var first = text, rest = ""
         if text.count > 18, let cut = text.prefix(19).lastIndex(of: " ") { first = String(text[..<cut]); rest = String(text[text.index(after: cut)...]) }
         hello = (first, rest, 12); note = L("Recordatorio") + " · " + Day.hour.string(from: at)
+        play(style: "aviso", level: 0, sound: sound)
+    }
+    /// Una cuenta atrás que llega a cero: la misma campana, con lo que duraba.
+    func timeUp(_ what: String, at: Date, sound: Bool = false) {
+        hello = (L("Se acabó el tiempo"), what, 12); note = L("Temporizador") + " · " + Day.hour.string(from: at)
         play(style: "aviso", level: 0, sound: sound)
     }
     /// Una pantalla recién conectada: se dibuja, se enciende y Nox la saluda.
@@ -95,7 +100,7 @@ extension Charge {
         on = false
         switch style {
         case "hecho": app.show(.agents)
-        case "aviso": app.show(.day)
+        case "aviso": app.show(note.hasPrefix(L("Temporizador")) ? .mac : .day)
         case "descarga": if let file { NSWorkspace.shared.activateFileViewerSelecting([file]) }
         case "tarde": Week.shared.show()
         default: app.show(app.tab)
@@ -1218,7 +1223,9 @@ extension Dev {
                    ("tarde", "Fin de la jornada", "Se pone el sol y Nox te cuenta lo que has hecho hoy"), ("update", "Una versión nueva", "Nox se la come: baja, se instala y vuelve a abrirse"),
                    ("widgets", "Widgets en el notch", "Elige qué se ve a cada lado: batería, hora, tiempo, procesador…"),
                    ("controles", "Controles del Mac", "Volumen, salida de sonido, modo oscuro y no dormir, sin salir del notch"),
-                   ("agente", "Un agente trabajando", "Aunque tengas un widget fijado, el aviso del agente se turna con él")]
+                   ("agente", "Un agente trabajando", "Aunque tengas un widget fijado, el aviso del agente se turna con él"),
+                   ("volumen", "El volumen", "Sube, baja o silencia: se ve en la isla"), ("temporizador", "Temporizador", "La cuenta atrás en el notch y la campana al acabar"),
+                   ("emblema", "El emblema", "Elige lo que Nox lleva en la frente, o nada")]
         let hour = Int(env["NOX_HOUR"] ?? "") ?? 9
         Task { @MainActor in
             @MainActor func wait(_ s: Double) async { try? await Task.sleep(for: .milliseconds(Int(s * 1000))) }
@@ -1227,7 +1234,10 @@ extension Dev {
             var marks: [String] = []
             reel.start()
             for (style, title, text) in all where only == style || (only == nil && ["rayo", "liquido", "aurora"].contains(style)) {
-                cap.title = title; cap.text = text; await wait(0.9)
+                cap.title = title; cap.text = text
+                // Para los clips de la web: sin rótulo, que ya lo pone la página.
+                if env["NOX_NOCAP"] != nil { cap.title = ""; cap.text = "" }
+                await wait(0.9)
                 marks.append("\(style)\t\(String(format: "%.2f", reel.now))")
                 if style == "update" { Updater.shared.rehearse("1.1.0"); await wait(8.6); continue }
                 if style == "controles" {
@@ -1235,6 +1245,27 @@ extension Dev {
                     c.stage(volume: 0.35); c.dark = false; app.show(.mac, focus: false); await wait(1.6)
                     for v in [0.45, 0.58, 0.72] { c.setVolume(v); await wait(0.28) }
                     await wait(0.7); c.setDark(true); await wait(1.0); c.setAwake(true); await wait(1.0); c.choose(c.outputs[1]); await wait(1.1); c.setMuted(true); await wait(1.2); c.setMuted(false); await wait(0.9)
+                    app.close(); await wait(1.0); continue
+                }
+                if style == "volumen" {
+                    let c = Controls.shared
+                    app.save.hideIdle = false; app.save.volumeHud = true; c.stage(volume: 0.25); await wait(1.2)
+                    for _ in 0..<7 { c.pressed(.up, fine: false); await wait(0.17) }
+                    await wait(0.9)
+                    for _ in 0..<4 { c.pressed(.down, fine: false); await wait(0.17) }
+                    await wait(0.8); c.pressed(.mute, fine: false); await wait(1.3); c.pressed(.mute, fine: false); await wait(0.5)
+                    for _ in 0..<6 { c.pressed(.up, fine: false); await wait(0.15) }
+                    await wait(2.6); continue
+                }
+                if style == "temporizador" {
+                    app.save.hideIdle = false; app.save.remind = true; app.save.widgetLeft = "nox"; app.save.widgetRight = "timer"; await wait(1.0)
+                    app.startTimer(13)
+                    for _ in 0..<27 { app.second(); await wait(0.5) }
+                    await wait(Charge.length("aviso") + 0.4); app.toast = nil; await wait(0.8); continue
+                }
+                if style == "emblema" {
+                    app.save.xp = 2400; app.save.habits = ["maker": 9]; app.show(.cave, focus: false); await wait(1.4)
+                    for m in ["night", "zen", "play", "none", "auto"] { app.save.mark = m; await wait(1.1) }
                     app.close(); await wait(1.0); continue
                 }
                 if style == "agente" {

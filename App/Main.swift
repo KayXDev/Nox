@@ -234,7 +234,9 @@ enum Dev {
             ("03b-inicio-musica", { Welcome.shared.open = false; Welcome.shared.step = 0; song(true) }),
             ("19a-controles", { Controls.shared.stage(); app.tab = .mac }),
             ("19a-controles-2", { let c = Controls.shared; c.setAwake(true); c.setMuted(true); c.dark = false }),
-            ("19-musica", { let c = Controls.shared; c.setAwake(false); c.setMuted(false); app.tab = .music }),
+            ("19a-controles-3", { let c = Controls.shared; c.setAwake(false); c.setMuted(false); app.save.timers = [Countdown(end: Date().addingTimeInterval(272), seconds: 600)]; app.now = Date() }),
+            ("19a-volumen", { app.save.timers = []; app.open = false; Controls.shared.hud = true }),
+            ("19-musica", { Controls.shared.hud = false; app.open = true; app.tab = .music }),
             ("19b-sin-musica", { song(false) }),
             ("20-voz", { app.tab = .voice }),
             ("20b-notas", { let r = Recorder.shared; r.on = true; r.lines = [.init(mine: false, text: "¿Podemos tener el prototipo el jueves?"), .init(mine: true, text: "Sí, el jueves por la mañana te lo mando.")]; r.live = "Perfecto, entonces quedamos" }),
@@ -866,6 +868,41 @@ enum Dev {
             check("con dos widgets y un agente se turnan los tres (\(r("weather", "clock", true)))", Set(r("weather", "clock", true)) == ["weather", "clock", "agents"] && Set(r("weather", "clock", false)) == ["weather", "clock"])
             check("con «lo que toque» el agente sale él solo, sin repetirse", r("auto", "none", true) == ["agents", "agents", "agents"] && r("auto", "none", false) == ["battery", "battery", "battery"] && Set(r("auto", "clock", true)) == ["agents", "clock"])
             check("si acaba de guardar cambios, pasa delante", r("weather", "clock", true, true) == ["agents", "agents", "agents"])
+        }
+        // El emblema, las cuentas atrás y el volumen en la isla
+        do {
+            var s = Save(); s.habits = ["maker": 3, "night": 1]
+            let marks = ["auto", "none", "night", "play", "raro"].map { m -> String in s.mark = m; return s.emblem ?? "-" }
+            check("el emblema es el de tu forma, el que elijas o ninguno (\(marks))", marks == ["hammer.fill", "-", "moon.fill", "star.fill", "hammer.fill"] && Save.marks.allSatisfy { NSImage(systemSymbolName: $0.icon, accessibilityDescription: nil) != nil } && Save().mark == "auto")
+            check("lo que queda y lo que duraba, en corto", [272, 3900, 0.2, -5].map(Countdown.clock) == ["4:32", "1:05:00", "0:01", "0:00"] && [600, 90, 5400, 3600, 45, 60, 120].map(Countdown.span) == ["10 min", "90 s", "1 h 30 min", "1 h", "45 s", "1 min", "2 min"])
+            let a = NoxApp.shared, keep = (a.save.timers, a.save.remind, a.toast, a.open)
+            a.save.timers = []; a.save.remind = false; a.open = false
+            let asked = ["temporizador 10 minutos", "avísame en 5 minutos", "timer 90 seconds", "set a timer for 2 hours", "pon un temporizador de 3 min"].map { q -> Double in a.save.timers = []; _ = Commands.run(q); return a.save.timers.first?.seconds ?? -1 }
+            check("«temporizador 10 minutos», «avísame en 5 minutos» y en inglés (\(asked))", asked == [600, 300, 90, 7200, 180])
+            a.save.timers = []; _ = Commands.run("avísame en 10 minutos de que hay reunión"); let notOne = a.save.timers.isEmpty
+            a.startTimer(600); a.startTimer(60, label: "té"); let first = a.save.timers.first?.label
+            a.extendTimer(); let longer = a.save.timers.first?.seconds
+            let stop = Commands.run("cancela el temporizador"); let none = Commands.run("stop the timer")
+            check("la que antes acaba va primero, se alarga un minuto y se cancelan (\(first ?? "?") \(longer ?? 0))", notOne && first == "té" && longer == 120 && stop != nil && none != nil && a.save.timers.isEmpty)
+            a.startTimer(30); a.save.timers[0].end = Date().addingTimeInterval(-1); a.toast = nil; a.second()
+            check("al llegar a cero se quita y avisa", a.save.timers.isEmpty && (a.toast?.title == "Se acabó el tiempo" || a.toast == nil))
+            let even = Date(timeIntervalSince1970: 1_600_000_000), t3 = (0..<3).map { even.addingTimeInterval(Double($0) * Widget.turn) }
+            let run = t3.map { Widget.right(main: "weather", second: "none", auto: "battery", agents: false, urgent: false, timer: 300, at: $0) }
+            let last = t3.map { Widget.right(main: "weather", second: "clock", auto: "battery", agents: true, urgent: true, timer: 8, at: $0) }
+            let pinned = t3.map { Widget.right(main: "timer", second: "none", auto: "battery", agents: false, urgent: false, timer: 300, at: $0) }
+            check("una cuenta atrás se turna con tu widget y en los últimos segundos se queda (\(run))", Set(run) == ["weather", "timer"] && last == ["timer", "timer", "timer"] && pinned == ["timer", "timer", "timer"])
+            (a.save.timers, a.save.remind, a.toast, a.open) = keep
+            let keys = [Controls.mediaKey(subtype: 8, data1: 0xA00), Controls.mediaKey(subtype: 8, data1: 1 << 16 | 0xB00), Controls.mediaKey(subtype: 8, data1: 7 << 16 | 0xA00)]
+            check("reconoce las teclas de volumen y deja pasar las demás", keys[0]?.key == .up && keys[0]?.down == true && keys[1]?.key == .down && keys[1]?.down == false && keys[2]?.key == .mute && Controls.mediaKey(subtype: 8, data1: 16 << 16 | 0xA00) == nil && Controls.mediaKey(subtype: 7, data1: 0xA00) == nil)
+            check("cada pulsación es un dieciseisavo; con Mayúsculas y Opción, más fino", Controls.stepped(0.5, up: true, fine: false) == 0.5625 && Controls.stepped(0, up: false, fine: false) == 0 && Controls.stepped(1, up: true, fine: false) == 1 && Controls.stepped(0.5, up: true, fine: true) == 0.515625)
+            let c = Controls.shared, isl = Island.shared, wasOpen = a.open, wasHud = a.save.volumeHud, wasToast = a.toast
+            c.stage(volume: 0.5); a.open = false; a.toast = nil; a.save.volumeHud = true; c.hud = false
+            c.pressed(.up, fine: false); let up = c.volume, shown = c.hud && isl.stage == .volume
+            c.pressed(.mute, fine: false); let quiet = c.muted; c.pressed(.up, fine: false); let back = !c.muted
+            c.hud = false; a.save.volumeHud = false; c.pressed(.down, fine: false); let hidden = !c.hud
+            c.tick()
+            check("las teclas mueven el volumen y la isla lo enseña; apagado en ajustes, no (\(up) \(shown) \(quiet) \(back) \(hidden))", up == 0.5625 && shown && quiet && back && hidden && !c.keysOn)
+            a.save.volumeHud = wasHud; a.open = wasOpen; a.toast = wasToast; c.hud = false; c.stage()
         }
         // Controles del Mac: en las pruebas no se toca el Mac de verdad
         do {

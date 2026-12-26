@@ -3,6 +3,25 @@ import AppKit
 import SwiftUI
 
 struct Reminder: Codable, Identifiable { var id = UUID(); var text: String; var date: Date }
+/// Una cuenta atrás: cuándo acaba y cuánto duraba, para pintar lo que lleva.
+struct Countdown: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var label = ""
+    var end: Date
+    var seconds: Double
+    /// «4:32», «1:05:00»: lo que queda.
+    static func clock(_ left: Double) -> String {
+        let s = max(0, Int(left.rounded(.up)))
+        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+    }
+    /// «10 min», «90 s», «1 h 30 min»: lo que duraba, dicho en corto.
+    static func span(_ seconds: Double) -> String {
+        let s = Int(seconds.rounded())
+        if s < 60 || (s < 120 && s % 60 != 0) { return "\(s) s" }
+        let m = s / 60
+        return m >= 60 ? (m % 60 == 0 ? "\(m / 60) h" : "\(m / 60) h \(m % 60) min") : "\(m) min"
+    }
+}
 
 struct Save: Codable {
     var name = "Nox", xp = 0, hunger = 0.8, love = 0.6, fruit = 3
@@ -50,6 +69,12 @@ struct Save: Codable {
     var widgetLeft2 = "none", widgetRight2 = "none"
     var place: Weather.Place? = nil
     var fahrenheit = false
+    /// El emblema de la frente de Nox adulto: "auto", "none" o una de sus formas.
+    var mark = "auto"
+    /// Enseñar el volumen en la isla al cambiarlo, y si además Nox atiende las teclas de volumen para que no salga el aviso de macOS.
+    var volumeHud = true, volumeKeys = false
+    /// Las cuentas atrás en marcha, la que antes acaba primero.
+    var timers: [Countdown] = []
     var chatKey = Combo.chat, voiceKey = Combo.voice, chatOff = false, voiceOff = false
     var updates = true, updateAsked: Date? = nil, updateSeen = ""
     /// Qué se hace con lo dictado antes de pegarlo: "" (lo que diga `polish`), "tal", "pulir", "traducir" o "prompt".
@@ -68,7 +93,10 @@ struct Save: Codable {
         "zen": ("sereno", "leaf.fill"), "play": ("juguetón", "star.fill"),
     ]
     var form: String? { habits.filter { Self.forms[$0.key] != nil }.max { ($0.value, $0.key) < ($1.value, $1.key) }?.key }
-    var emblem: String? { form.flatMap { Self.forms[$0]?.icon } }
+    /// El emblema de la frente: el de tu forma ("auto"), uno que elijas (la clave de `forms`) o ninguno ("none").
+    var emblem: String? { mark == "none" ? nil : Self.forms[mark]?.icon ?? form.flatMap { Self.forms[$0]?.icon } }
+    static let marks: [(id: String, name: String, icon: String)] = [("auto", "El que me toque", "wand.and.stars"), ("night", "Nocturno", "moon.fill"), ("maker", "Creador", "hammer.fill"),
+                                                                    ("zen", "Sereno", "leaf.fill"), ("play", "Juguetón", "star.fill"), ("none", "Ninguno", "circle.slash")]
     var title: String {
         switch stage {
         case .baby: return L("Cría")
@@ -201,7 +229,7 @@ final class NoxApp: ObservableObject {
     var hunting: Bool { save.focusEnd != nil }
     /// Hay algo que enseñar arriba. Si no, Nox se esconde detrás del notch.
     var active: Bool {
-        !hides || hunting || Agents.shared.busy || !Agents.shared.asks.isEmpty || Chat.shared.busy || Music.shared.playing || Recorder.shared.on || Recorder.shared.busy
+        !hides || hunting || !save.timers.isEmpty || Agents.shared.busy || !Agents.shared.asks.isEmpty || Chat.shared.busy || Music.shared.playing || Recorder.shared.on || Recorder.shared.busy
     }
     var mood: Mood {
         if let flash { return flash }
@@ -287,6 +315,19 @@ final class NoxApp: ObservableObject {
 
     // MARK: Caza (concentración)
 
+    /// Pone una cuenta atrás. Sigue en marcha aunque cierres Nox: al volver, si ya pasó, avisa.
+    @discardableResult func startTimer(_ seconds: Double, label: String = "") -> Countdown {
+        let s = min(24 * 3600, max(1, seconds)), c = Countdown(label: label, end: Date().addingTimeInterval(s), seconds: s)
+        save.timers.append(c); save.timers.sort { $0.end < $1.end }; now = Date()
+        Sound.play(.start)
+        return c
+    }
+    func stopTimers() { save.timers.removeAll(); now = Date() }
+    /// Un minuto más para la que antes acaba.
+    func extendTimer(_ seconds: Double = 60) {
+        guard !save.timers.isEmpty else { return }
+        save.timers[0].end.addTimeInterval(seconds); save.timers[0].seconds += seconds; save.timers.sort { $0.end < $1.end }; now = Date()
+    }
     func hunt(_ minutes: Int) {
         save.focusMinutes = minutes; save.focusEnd = Date().addingTimeInterval(Double(minutes) * 60)
         Sound.play(.start)
@@ -353,7 +394,7 @@ final class NoxApp: ObservableObject {
         // En reposo basta con refrescar el reloj de vez en cuando.
         // Con dos widgets turnándose en un lado, también en cada relevo.
         let relay = Widget.turning && Int(t.timeIntervalSince1970 / Widget.turn) != Int(now.timeIntervalSince1970 / Widget.turn)
-        if open || hunting || Recorder.shared.on || relay || t.timeIntervalSince(now) >= 20 || Int(t.timeIntervalSince1970) / 60 != Int(now.timeIntervalSince1970) / 60 { now = t }
+        if open || hunting || Recorder.shared.on || relay || !save.timers.isEmpty || t.timeIntervalSince(now) >= 20 || Int(t.timeIntervalSince1970) / 60 != Int(now.timeIntervalSince1970) / 60 { now = t }
         if flash != nil, t > flashEnd { flash = nil }
         turn(t); Ear.shared.tick()
         if save.clips { Clips.shared.tick() }
@@ -364,6 +405,13 @@ final class NoxApp: ObservableObject {
                 gain(min(10, g), habit: "play", count: "juegos")
                 say(Toast(title: "\(g) luciérnagas", text: g > 12 ? "¡Menudos reflejos!" : "¿Otra ronda?", mood: .happy, seconds: 5))
             } else if t.timeIntervalSince(bugMoved) > 1.3 { moveBug() }
+        }
+        // Una cuenta atrás que llega a cero: suena, con su escena si hay sitio, y deja un aviso por si no estabas mirando.
+        for c in save.timers where c.end <= t {
+            save.timers.removeAll { $0.id == c.id }
+            let what = c.label.isEmpty ? Countdown.span(c.seconds) : c.label
+            if save.remind, Charge.shared.free { Charge.shared.timeUp(what, at: c.end, sound: true) } else { Sound.play(.alert) }
+            say(Toast(title: "Se acabó el tiempo", text: L("Temporizador") + " · " + what, mood: .alert, button: "Otra vez", action: { self.startTimer(c.seconds, label: c.label) }, seconds: 30))
         }
         // El recordatorio sigue en la lista hasta que lo das por hecho o lo cierras: si no llegas a verlo, no se pierde.
         for r in save.reminders where r.date <= t && !rung.contains(r.id) {
@@ -380,7 +428,7 @@ final class NoxApp: ObservableObject {
     func slow() {
         let mac = MacInfo.shared
         mac.refresh()
-        Weather.shared.tick()
+        Weather.shared.tick(); Controls.shared.tick()
         beats += 1
         if beats % 12 == 0 { save.hunger = max(0.05, save.hunger - 60.0 / 3600 * 0.03) }
         if mac.idle < 120 { activeSeconds += 5 } else if mac.idle > 180 { activeSeconds = 0 }

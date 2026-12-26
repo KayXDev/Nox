@@ -462,6 +462,19 @@ enum Commands {
         if has("sube (?:el )?volumen|volume up|louder|turn (?:it |the volume )?up") != nil { Script.run("set volume output volume ((output volume of (get volume settings)) + 12)"); return "Más alto." }
         if has("baja (?:el )?volumen|volume down|quieter|turn (?:it |the volume )?down") != nil { Script.run("set volume output volume ((output volume of (get volume settings)) - 12)"); return "Más bajo." }
         if has("silencio|silencia(?: el mac)?|mute(?: the mac)?") != nil { Script.run("set volume with output muted"); return "En silencio." }
+        // Cuentas atrás: «temporizador 10 minutos», «avísame en 5 minutos», «timer 90 seconds».
+        let unit = "(s|seg|segs|segundos?|secs?|seconds?|m|min|mins|minutos?|minutes?|h|horas?|hours?)"
+        if let m = has("(?:pon(?:me)? |crea |inicia |set |start )?(?:un |una |a |an )?(?:temporizador|timer|cuenta atras|countdown)(?: de| para| for| of)? (\\d{1,3}) ?\(unit)") ?? has("(?:avisame|despiertame|tell me|wake me|alert me) (?:en|dentro de|in) (\\d{1,3}) ?\(unit)") {
+            let n = Double(Int(m[1]) ?? 5), u = m[2]
+            let secs = u.hasPrefix("h") ? n * 3600 : u.hasPrefix("m") ? n * 60 : n
+            guard secs >= 1 else { return "Dime cuánto: por ejemplo, temporizador 10 minutos." }
+            let c = app.startTimer(secs)
+            return "Temporizador de \(Countdown.span(c.seconds)) en marcha. Te aviso al acabar."
+        }
+        if has("(?:cancela|para|quita|borra|stop|cancel|clear) (?:el |los |the )?(?:temporizador(?:es)?|timers?|cuenta atras|countdown)") != nil {
+            guard !app.save.timers.isEmpty else { return "No hay ningún temporizador en marcha." }
+            app.stopTimers(); return "Temporizador parado."
+        }
         if has("ya puedes dormir|puedes dormirte|deja de estar despierto|you can sleep|sleep normally|stop keeping (?:the mac )?awake") != nil { Controls.shared.setAwake(false); return "Vale, ya me duermo cuando toque." }
         if has("no te duermas|no dormir|mantente despierto|quedate despierto|keep (?:the mac )?awake|stay awake|don'?t sleep") != nil { Controls.shared.setAwake(true); return "Me quedo despierto: ni la pantalla ni el Mac se duermen solos. Dime «ya puedes dormir» para quitarlo." }
         if let m = has("(?:pon(?:me)? |activa )?(?:el )?modo (oscuro|claro)") ?? has("(?:turn on |switch to |set )?(dark|light) mode") {

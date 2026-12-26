@@ -51,10 +51,12 @@ It is a native Swift app with no dependencies, no account and no server of its o
 | **Your week** | On Sunday evening Nox sums up the last seven days: agent tasks, focus time, chat questions, dictations, permissions and files, each with a bar per day and the change from the week before. Open it any time from the cave. It is built on your Mac from Nox's own counters, with no AI. |
 | **Clipboard and screenshots** | In Files, **Copied** keeps the last 30 things you copied (text, images, files): one click puts one back on the clipboard, or drag it out. **Screenshots** shows your latest ones to copy, open or drag. The clipboard history is off until you turn it on and lives in memory only. |
 | **Full-screen friendly** | Over a full-screen app or game, opening Nox and pressing its buttons does not take the keyboard away from it. |
-| **Notch widgets** | Choose what sits on each side of the closed notch in Settings → Widgets: Nox, battery, time, date, weekday, weather, processor, memory, network speed, free space, volume, what is next today, reminders, unread mail, pull requests, keep-awake or the music playing. Put two on one side and they take turns. Keep them always visible, or let them appear only when something is happening. |
+| **Notch widgets** | Choose what sits on each side of the closed notch in Settings → Widgets: Nox, battery, time, date, weekday, weather, processor, memory, network speed, free space, volume, what is next today, reminders, unread mail, pull requests, keep-awake, a running timer or the music playing. Put two on one side and they take turns. Keep them always visible, or let them appear only when something is happening. |
 | **Mac controls** | A Controls tab in the panel: volume and mute, where the sound plays (speakers, AirPods, a display), dark mode, keep the Mac awake and turn the display off. |
+| **Volume in the notch** | Change the volume or mute and a bar drops out of the notch and follows each key press. Optionally, Nox handles the volume keys itself so the macOS overlay does not show on top. |
+| **Quick timers** | One click in the Controls tab, or "timer 10 minutes" in the chat. The countdown stays in the notch, turns red in the last seconds and ends with a bell. |
 | **Updates** | Nox tells you when there is a new version and installs it with one click. While it does, the notch shows the download filling up, megabyte by megabyte, then the install and a green check before Nox reopens. |
-| **A pet, too** | Nox levels up, eats, hunts fireflies and brings things back. Dress it with 16 colors and 28 accessories, up to seven at a time. |
+| **A pet, too** | Nox levels up, eats, hunts fireflies and brings things back. Dress it with 16 colors and 28 accessories, up to seven at a time. As an adult it wears an emblem on its forehead for what you do most with it; in the wardrobe you can pick another, or none. |
 
 ### See it in action
 
@@ -151,6 +153,7 @@ Nox handles these itself, in the chat or by voice, without sending anything to a
 | `focus for 25 minutes` · `caza 25` | Starts a 25-minute focus session |
 | `volume 40` · `dark mode` · `volumen 40` · `modo oscuro` | Changes the volume or the appearance |
 | `keep awake` · `you can sleep` · `no te duermas` · `ya puedes dormir` | Keeps the Mac and its display from sleeping, or lets them sleep again |
+| `timer 10 minutes` · `tell me in 5 minutes` · `stop the timer` · `temporizador 10 minutos` · `avísame en 5 minutos` | Starts a countdown in the notch, or stops it |
 | `how is my Mac?` · `¿cómo está mi Mac?` | Battery, processor, memory and free space |
 | `what's on tomorrow?` · `summary` · `¿qué tengo mañana?` · `resumen de hoy` | Your calendar, or the summary of the day |
 | `sort my downloads` · `ordena mis descargas` | Proposes a plan for your Downloads folder and waits for your approval |
@@ -200,6 +203,7 @@ All of them are optional: without one, only the feature next to it stops working
 - Mail rules only mark messages as read or flag them. Nox never sends, moves or deletes mail.
 - With Telegram connected, your bot receives the project name, the agent and what happened (finished, failed, waiting), never code or what the agent wrote. The token is kept in the Keychain.
 - The Mac controls use what macOS offers for each thing: CoreAudio for volume and sound output, a power assertion to stay awake (released when you turn it off or quit Nox), and System Events for dark mode, which macOS asks you to allow the first time.
+- Showing the volume in the notch only reads the volume from CoreAudio. Hiding the macOS volume overlay is a separate switch, off by default: turned on, Nox listens for the three volume keys (and nothing else) and changes the volume itself, which needs the Accessibility permission.
 - The weather widget is off until you type a city. Nox then asks Open-Meteo, a free service with no account, for that city's current weather every 15 minutes, and only while the widget is on the notch. It sends the city's coordinates rounded to about a kilometre, never your location.
 - To look for new versions, Nox asks GitHub for the latest release of this repository. It only installs a `Nox.dmg` from these releases that is signed like the copy you already have.
 - GitHub is read through your own `gh` session: your pull requests and, for new tasks, the names of your repos. A repo is cloned only when you pick it, with `gh`, into the folder you chose.
