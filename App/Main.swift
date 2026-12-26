@@ -1291,6 +1291,8 @@ enum Dev {
         app.save.sound = false; app.save.openOnHover = false; Island.shared.fakeMouse = CGPoint(x: 300, y: 200); Island.shared.fullScreenOverride = false; Island.shared.start()
         // El cursor de mentira está lejos mientras los clics simulados caen dentro: sin esto, cada clic parecería un menú desplegado.
         Island.shared.menuOverride = false
+        // Por lo mismo, aquí el panel se cierra «al alejarse» aunque el cursor no haya entrado nunca, y con calma, para no pisar los pasos de la prueba.
+        Island.shared.visitedOverride = true; Island.leave = 0.45
         let left = (Island.panelSize.width - 640) / 2
         // Tu ratón de verdad también llega a la ventana y cortaría los clics simulados: aquí solo pasan los nuestros.
         var real = 0
@@ -1351,6 +1353,42 @@ enum Dev {
             Island.shared.menuOverride = false; try? await Task.sleep(for: .milliseconds(800)); let grace = app.open
             try? await Task.sleep(for: .milliseconds(1700))
             check("al cerrar el menú da un momento para volver, y luego se cierra como siempre", grace && !app.open)
+            // Abrir y cerrar al pasar el cursor, con los tiempos de verdad.
+            do {
+                let isl = Island.shared, hover = app.save.openOnHover, far = CGPoint(x: 300, y: 200)
+                isl.visitedOverride = nil; Island.leave = 0.16; app.save.openOnHover = true; app.listening = false; app.close(); isl.fakeMouse = far
+                try? await Task.sleep(for: .milliseconds(400))
+                let inside = { CGPoint(x: isl.rect.midX, y: isl.rect.maxY - 3) }
+                // Mientras se abre, un reloj a 120 por segundo mide cuánto llega a pararse el hilo principal: un parón largo es un tirón en la animación.
+                final class Pace { var last = CACurrentMediaTime(), worst = 0.0, opened: Double? }
+                func watch(_ p: Pace) -> Timer {
+                    let t = Timer(timeInterval: 1.0 / 120, repeats: true) { _ in MainActor.assumeIsolated {
+                        let now = CACurrentMediaTime(); p.worst = max(p.worst, now - p.last); p.last = now
+                        if p.opened == nil, app.open { p.opened = now }
+                    } }
+                    RunLoop.main.add(t, forMode: .common); return t
+                }
+                let cold = Pace(), t1 = watch(cold), start = CACurrentMediaTime()
+                isl.fakeMouse = inside(); try? await Task.sleep(for: .milliseconds(160))
+                check("al pasar el cursor se abre casi al instante, sin asomarse antes", app.open && !app.peek)
+                try? await Task.sleep(for: .milliseconds(500)); t1.invalidate()
+                print(String(format: "nota  primera apertura: reacciona en %.0f ms; el hilo principal paró como mucho %.0f ms", ((cold.opened ?? start) - start) * 1000, cold.worst * 1000))
+                isl.fakeMouse = far; try? await Task.sleep(for: .milliseconds(700))
+                let warm = Pace(), t2 = watch(warm), again = CACurrentMediaTime()
+                isl.fakeMouse = inside(); try? await Task.sleep(for: .milliseconds(650)); t2.invalidate()
+                print(String(format: "nota  segunda apertura: reacciona en %.0f ms; el hilo principal paró como mucho %.0f ms", ((warm.opened ?? again) - again) * 1000, warm.worst * 1000))
+                check("abrir no deja parado el hilo principal: ni un tirón de más de 50 ms", warm.worst < 0.05)
+                try? await Task.sleep(for: .milliseconds(300)); let r = isl.rect
+                isl.fakeMouse = CGPoint(x: r.maxX + 8, y: r.midY); try? await Task.sleep(for: .milliseconds(500))
+                check("pasarse un poco del borde no lo cierra", app.open)
+                isl.fakeMouse = far; try? await Task.sleep(for: .milliseconds(330))
+                check("al irse el cursor se cierra enseguida", !app.open)
+                try? await Task.sleep(for: .milliseconds(300)); app.show(.chat); try? await Task.sleep(for: .milliseconds(900))
+                check("abierto con el atajo y el cursor lejos, no se cierra solo", app.open)
+                isl.fakeMouse = CGPoint(x: isl.rect.midX, y: isl.rect.midY); try? await Task.sleep(for: .milliseconds(200)); isl.fakeMouse = far; try? await Task.sleep(for: .milliseconds(330))
+                check("pero en cuanto el cursor entra y sale, sí", !app.open)
+                app.save.openOnHover = hover; isl.visitedOverride = true; Island.leave = 0.45; try? await Task.sleep(for: .milliseconds(300))
+            }
             // Y con un menú de verdad: se despliega, cambia lo de detrás (lo que antes lo rehacía y lo cerraba) y sigue ahí.
             do {
                 Island.shared.menuOverride = nil      // aquí manda el modo real del bucle de eventos

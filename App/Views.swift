@@ -165,14 +165,14 @@ struct IslandView: View {
         .background { ChargeGlow() }
         .animation(stage == .open || stage == .toast || stage == .charge ? Ease.open : Ease.close, value: size)
         // Detrás del notch ya no se ve, pero sí saldría en una captura de pantalla: se apaga cuando termina de encogerse.
-        .opacity(hidden ? 0 : 1).animation(hidden ? .easeOut(duration: 0.12).delay(0.3) : .linear(duration: 0.02), value: hidden)
+        .opacity(hidden ? 0 : 1).animation(hidden ? .easeOut(duration: 0.1).delay(0.2) : .linear(duration: 0.02), value: hidden)
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
     }
     private static let enter = AnyTransition.asymmetric(
-        insertion: .soft(y: -8, scale: 0.9).animation(.spring(response: 0.44, dampingFraction: 0.84).delay(0.05)),
+        insertion: .soft(y: -8, scale: 0.94).animation(.spring(response: 0.28, dampingFraction: 0.86).delay(0.02)),
         // Al salir no se desenfoca: es trabajo de más para algo que dura un instante.
-        removal: .modifier(active: Soft(opacity: 0, scale: 0.88), identity: Soft()).animation(.easeOut(duration: 0.16)))
+        removal: .modifier(active: Soft(opacity: 0, scale: 0.92), identity: Soft()).animation(.easeOut(duration: 0.11)))
 }
 
 /// Sin notch: lo poco que se ve cuando no pasa nada. Un clic lo abre.

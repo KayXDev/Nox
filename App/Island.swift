@@ -46,6 +46,15 @@ final class Island {
     /// ¿Hay un menú desplegado? Mientras dura, el bucle de eventos va en modo de seguimiento.
     private var menuOpen: Bool { menuOverride ?? (RunLoop.main.currentMode == .eventTracking) }
     private var hoverSince: Date?
+    static let beat = 0.05
+    /// Lo que tiene que quedarse el cursor encima para abrirlo al pasar: una pasada, para que cruzar por delante camino de otra cosa no lo abra.
+    static let linger = 0.045
+    /// Lo que tarda en cerrarse cuando el cursor se va, y el margen alrededor del panel que aún cuenta como estar dentro.
+    static var leave = 0.16
+    static let slack: CGFloat = 14
+    /// ¿Ha pasado el cursor por el panel desde que se abrió? Si lo abriste con el atajo y el cursor está en otra parte, no hay de dónde irse: no se cierra solo.
+    private var visited = false
+    var visitedOverride: Bool?      // solo en pruebas
     private var releasedSince: Date?
     private var timers: [Timer] = []
     private var pet: NSPanel?
@@ -107,7 +116,8 @@ final class Island {
         NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { _ in
             MainActor.assumeIsolated { let a = NoxApp.shared; if Island.shared.fakeMouse != nil { Island.shared.strayClicks += 1; return }; if a.open, !a.dragging, !a.listening, Agents.shared.asks.isEmpty, !(Agents.shared.pinned && a.tab == .agents) { a.close() } }
         }
-        every(0.08) { Island.shared.tick() }
+        // Veinte veces por segundo: lo justo para que entrar y salir con el cursor se note al instante.
+        every(Island.beat) { Island.shared.tick() }
         every(1) { NoxApp.shared.second() }
         every(5) { NoxApp.shared.slow() }
     }
@@ -173,21 +183,27 @@ final class Island {
                 if Date().timeIntervalSince(releasedSince!) > 0.5 { app.dragging = false; releasedSince = nil }
             } else { releasedSince = nil }
         }
+        if !app.open { visited = false } else if inside { visited = true }
         if inside {
             outsideSince = nil
             if !app.open {
-                if !app.peek { app.peek = true; hoverSince = Date(); mind(); if app.save.haptics { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) } }
+                let entering = hoverSince == nil
+                if entering { hoverSince = Date(); mind(); if app.save.haptics { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) } }
+                // Con «abrir al pasar» va directo a abierto, sin asomarse antes: dos animaciones seguidas se verían como un tirón.
+                let direct = app.save.openOnHover && !hoverBlocked && app.toast == nil && !Dictation.shared.floating
+                if !direct, !app.peek { app.peek = true }
                 if app.toast != nil { hoverSince = Date() }
                 // Abrir al pasar no se queda con el teclado: eso llega al hacer clic dentro.
-                if app.save.openOnHover, !hoverBlocked, app.toast == nil, !Dictation.shared.floating, let h = hoverSince, Date().timeIntervalSince(h) > 0.35 { app.show(app.tab, focus: false) }
+                if direct, let h = hoverSince, Date().timeIntervalSince(h) >= Self.linger { app.show(app.tab, focus: false) }
             }
         } else {
             hoverSince = nil; hoverBlocked = false
             if app.peek { app.peek = false }
-            // Al cerrar un menú se le da un momento para volver a la isla.
-            if app.open, !sticky, Date().timeIntervalSince(menuAt) > 1.5 {
+            // Pasarse un poco del borde no es irse: alrededor del panel abierto hay un margen. Y al cerrar un menú se da un momento para volver.
+            let near = app.open && area.insetBy(dx: -Self.slack, dy: -Self.slack).contains(mouse)
+            if app.open, visitedOverride ?? visited, !sticky, !near, Date().timeIntervalSince(menuAt) > 1.5 {
                 if outsideSince == nil { outsideSince = Date() }
-                if Date().timeIntervalSince(outsideSince!) > 0.45 { app.close(); outsideSince = nil }
+                if Date().timeIntervalSince(outsideSince!) >= Self.leave { app.close(); outsideSince = nil }
             } else { outsideSince = nil }
         }
     }
