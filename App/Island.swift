@@ -47,8 +47,6 @@ final class Island {
     private var menuOpen: Bool { menuOverride ?? (RunLoop.main.currentMode == .eventTracking) }
     private var hoverSince: Date?
     static let beat = 0.05
-    /// Lo que tiene que quedarse el cursor encima para abrirlo al pasar: una pasada, para que cruzar por delante camino de otra cosa no lo abra.
-    static let linger = 0.03
     /// Lo que tarda en cerrarse cuando el cursor se va, y el margen alrededor del panel que aún cuenta como estar dentro.
     static var leave = 0.16
     static let slack: CGFloat = 14
@@ -124,16 +122,24 @@ final class Island {
         NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { _ in
             MainActor.assumeIsolated { let a = NoxApp.shared; if Island.shared.fakeMouse != nil { Island.shared.strayClicks += 1; return }; if a.open, !a.dragging, !a.listening, Agents.shared.asks.isEmpty, !(Agents.shared.pinned && a.tab == .agents) { a.close() } }
         }
-        // Veinte veces por segundo: lo justo para que entrar y salir con el cursor se note al instante.
+        // El cursor entrando se atiende con el propio movimiento, sin esperar al siguiente latido: abrirse al pasar tiene que ser inmediato.
+        NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { _ in MainActor.assumeIsolated { Island.shared.heard += 1; Island.shared.moved() } }
+        NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { e in MainActor.assumeIsolated { Island.shared.moved() }; return e }
+        // Veinte veces por segundo para todo lo demás: irse con el cursor, la mirada y soltar lo que se arrastra.
         every(Island.beat) { Island.shared.tick() }
         every(1) { NoxApp.shared.second() }
         every(5) { NoxApp.shared.slow() }
     }
     /// La primera vez que se crea el campo del chat tarda: mejor al arrancar que en mitad de una animación.
+    /// Y lo mismo el panel abierto entero: dibujarlo una vez fuera de la vista deja listas las letras y los iconos, para que la primera apertura salga tan fluida como las demás.
     func warm() {
-        let v = NSHostingView(rootView: ChatView().environment(\.colorScheme, .dark)); v.frame = CGRect(x: 0, y: 0, width: 624, height: 318)
-        let w = NSWindow(contentRect: v.frame, styleMask: .borderless, backing: .buffered, defer: false)
-        w.isReleasedWhenClosed = false; w.contentView = v; v.layoutSubtreeIfNeeded(); v.display()
+        func draw<V: View>(_ view: V, _ size: CGSize) {
+            let v = NSHostingView(rootView: view.environment(\.colorScheme, .dark)); v.frame = CGRect(origin: .zero, size: size)
+            let w = NSWindow(contentRect: v.frame, styleMask: .borderless, backing: .buffered, defer: false)
+            w.isReleasedWhenClosed = false; w.contentView = v; v.layoutSubtreeIfNeeded(); v.display()
+        }
+        draw(ChatView(), CGSize(width: 624, height: 318))
+        draw(OpenView(), size(.open))
     }
     private func every(_ s: Double, _ f: @escaping @MainActor () -> Void) {
         let t = Timer(timeInterval: s, repeats: true) { _ in MainActor.assumeIsolated { f() } }
@@ -172,6 +178,15 @@ final class Island {
     }
 
     var fakeMouse: NSPoint?   // solo en pruebas, para que no dependan de dónde esté tu cursor
+    var heard = 0             // movimientos del ratón que han llegado: para comprobar que macOS los entrega
+    /// El cursor se ha movido. Solo importa el momento en que entra con el panel cerrado; lo demás lo lleva el latido.
+    /// Se descarta lo antes posible: esto se llama con cada movimiento del ratón.
+    func moved(test: Bool = false) {
+        guard test || fakeMouse == nil, !app.open, hoverSince == nil, let s = screen else { return }
+        let m = fakeMouse ?? NSEvent.mouseLocation
+        guard m.y > s.frame.maxY - 60, abs(m.x - s.frame.midX) < 360, rect.contains(m) else { return }
+        tick()
+    }
     var strayClicks = 0       // clics tuyos durante una prueba: no cuentan
     private func tick() {
         // Con un menú desplegado se queda todo como está: ni se cierra el panel, ni se redibuja nada, ni se toca la ventana.
@@ -196,13 +211,12 @@ final class Island {
             outsideSince = nil
             if !app.open {
                 let entering = hoverSince == nil
-                if entering { hoverSince = Date(); mind(); if app.save.haptics { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) } }
+                if entering { hoverSince = Date(); if app.save.haptics { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) } }
                 // Con «abrir al pasar» va directo a abierto, sin asomarse antes: dos animaciones seguidas se verían como un tirón.
                 let direct = app.save.openOnHover && !hoverBlocked && app.toast == nil && !Dictation.shared.floating && Updater.shared.phase == .idle
                 if !direct, !app.peek { app.peek = true }
-                if app.toast != nil { hoverSince = Date() }
-                // Abrir al pasar no se queda con el teclado: eso llega al hacer clic dentro.
-                if direct, let h = hoverSince, Date().timeIntervalSince(h) >= Self.linger { app.show(app.tab, focus: false) }
+                // Abrir al pasar no se queda con el teclado: eso llega al hacer clic dentro. Y no espera a nada: en cuanto entra, se abre.
+                if direct { app.show(app.tab, focus: false) } else if entering { mindLater() }
             }
         } else {
             hoverSince = nil; hoverBlocked = false
@@ -232,33 +246,56 @@ final class Island {
     /// Muchos juegos se esconden y dejan la pantalla en negro cuando pierden el teclado: ahí Nox no se lo queda sin que se lo pidas.
     var overFullScreen: Bool {
         if let f = fullScreenOverride { return f }
-        guard let s = screen, let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return false }
+        guard let f = front else { return false }
+        let r = Self.covered(f); fullScreenWhy = r.why; return r.over
+    }
+    /// Lo que hace falta saber de lo de delante para preguntarlo sin tocar nada de la interfaz.
+    struct Front: Sendable { let pid: pid_t, display: CGDirectDisplayID, top: CGFloat, trusted: Bool }
+    private var front: Front? {
+        guard let s = screen, let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
+        let id = (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? CGMainDisplayID()
+        return Front(pid: front.processIdentifier, display: id, top: s.safeAreaInsets.top, trusted: AXIsProcessTrusted() && ProcessInfo.processInfo.environment["NOX_SIN_AX"] == nil)
+    }
+    nonisolated static func covered(_ f: Front) -> (over: Bool, why: String) {
+        var why = String()
         // Con el permiso de Accesibilidad, macOS lo dice tal cual. Si la app no contesta enseguida, no se espera.
-        if AXIsProcessTrusted(), ProcessInfo.processInfo.environment["NOX_SIN_AX"] == nil {
-            let a = AXUIElementCreateApplication(front.processIdentifier); AXUIElementSetMessagingTimeout(a, 0.15)
+        if f.trusted {
+            let a = AXUIElementCreateApplication(f.pid); AXUIElementSetMessagingTimeout(a, 0.15)
             var w: CFTypeRef?, full: CFTypeRef?
             let e1 = AXUIElementCopyAttributeValue(a, kAXFocusedWindowAttribute as CFString, &w)
             let e2 = w.flatMap { CFGetTypeID($0) == AXUIElementGetTypeID() ? AXUIElementCopyAttributeValue($0 as! AXUIElement, "AXFullScreen" as CFString, &full) : nil }
-            fullScreenWhy = "accesibilidad \(e1.rawValue)/\(e2?.rawValue ?? -1)"
-            if e2 == .success, (full as? NSNumber)?.boolValue == true { return true }
+            why = "accesibilidad \(e1.rawValue)/\(e2?.rawValue ?? -1)"
+            if e2 == .success, (full as? NSNumber)?.boolValue == true { return (true, why) }
         }
         // Sin él, por las ventanas que hay en esta pantalla (solo su dueño, su capa y su marco).
-        if !AXIsProcessTrusted() || ProcessInfo.processInfo.environment["NOX_SIN_AX"] != nil { fullScreenWhy = "" }
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return false }
-        let id = (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? CGMainDisplayID(), whole = CGDisplayBounds(id)
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return (false, why) }
+        let whole = CGDisplayBounds(f.display)
         var covers = false, wide = false, desktop = false
         for w in list {
             guard let d = w[kCGWindowBounds as String] as? NSDictionary, let b = CGRect(dictionaryRepresentation: d), b.intersects(whole) else { continue }
             if (w[kCGWindowLayer as String] as? Int) == Int(CGWindowLevelForKey(.desktopIconWindow)) { desktop = true }
-            guard (w[kCGWindowOwnerPID as String] as? Int).map({ pid_t($0) }) == front.processIdentifier, b.width >= whole.width - 1 else { continue }
-            if b.height >= whole.height - 1 { covers = true } else if b.height >= whole.height - s.safeAreaInsets.top - 1 { wide = true }
+            guard (w[kCGWindowOwnerPID as String] as? Int).map({ pid_t($0) }) == f.pid, b.width >= whole.width - 1 else { continue }
+            if b.height >= whole.height - 1 { covers = true } else if b.height >= whole.height - f.top - 1 { wide = true }
         }
         // Un juego que lo tapa todo, barra de menús incluida; o la pantalla completa de macOS, donde detrás ya no queda escritorio.
-        fullScreenWhy += " ventanas: tapa todo \(covers), ancha \(wide), escritorio detrás \(desktop)"
-        return covers || (wide && !desktop)
+        why += " ventanas: tapa todo \(covers), ancha \(wide), escritorio detrás \(desktop)"
+        return (covers || (wide && !desktop), why)
     }
     /// Sobre algo a pantalla completa, pulsar un botón de Nox no le quita el teclado a lo de debajo; escribir en un campo, sí.
-    func mind() { let o = overFullScreen; if panel.becomesKeyOnlyIfNeeded != o { panel.becomesKeyOnlyIfNeeded = o } }
+    @discardableResult func mind() -> Bool { let o = overFullScreen; mind(o); return o }
+    private func mind(_ o: Bool) { if panel.becomesKeyOnlyIfNeeded != o { panel.becomesKeyOnlyIfNeeded = o } }
+    private var minding = false
+    /// Lo mismo sin hacer esperar a nadie. Preguntárselo a la app de delante puede tardar, y abrirse no depende de la respuesta: hace falta antes del primer clic, no antes de la animación.
+    func mindLater() {
+        if fullScreenOverride != nil { mind(); return }
+        guard !minding else { return }
+        guard let f = front else { mind(false); return }
+        minding = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let r = Island.covered(f)
+            DispatchQueue.main.async { MainActor.assumeIsolated { let i = Island.shared; i.minding = false; i.fullScreenWhy = r.why; i.mind(r.over) } }
+        }
+    }
     func unfocus() {
         guard panel.isKeyWindow else { return }
         // Devuelve el teclado a la app que estabas usando, sin tocar la ventana: quitarla y ponerla cortaba la animación de cierre.
@@ -303,5 +340,50 @@ final class DesktopHost<V: View>: NSHostingView<V> {
     override func mouseUp(with e: NSEvent) {
         if moved { if let window { NoxApp.shared.save.desktopX = window.frame.minX; NoxApp.shared.save.desktopY = window.frame.minY }; return }
         if e.clickCount >= 2 { Island.shared.toggleDesktop() } else { NoxApp.shared.poke() }
+    }
+}
+
+extension Dev {
+    /// Mide lo que pasa desde que el cursor entra en el notch hasta que se abre, y el tirón más largo al dibujarlo. El cursor es simulado: el tuyo no se mueve.
+    static func hovertime() {
+        guard ProcessInfo.processInfo.environment["NOX_HOME"] != nil else { print("Falta NOX_HOME"); exit(2) }
+        let app = NoxApp.shared, isl = Island.shared
+        app.save.sound = false; app.save.haptics = false; app.save.welcomed = true; app.save.openOnHover = true
+        let far = CGPoint(x: 300, y: 200); isl.fakeMouse = far; isl.start()
+        var opened = Date.distantPast
+        let watch = app.$open.sink { if $0 { opened = Date() } }
+        var mark = CFAbsoluteTimeGetCurrent(), worst = 0.0
+        let obs = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue | CFRunLoopActivity.beforeWaiting.rawValue, true, 0) { _, a in
+            let now = CFAbsoluteTimeGetCurrent()
+            if a == .afterWaiting { mark = now } else { worst = max(worst, now - mark) }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), obs, .commonModes)
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            var costs: [Double] = []
+            for _ in 0..<5 { let t = Date(); _ = isl.overFullScreen; costs.append(Date().timeIntervalSince(t) * 1000) }
+            print("mirar si hay pantalla completa (ms): " + costs.map { String(format: "%.1f", $0) }.joined(separator: " ") + "  [con Accesibilidad: \(AXIsProcessTrusted())]")
+            var waits: [Double] = [], stalls: [Double] = [], later: [Double] = []
+            if ProcessInfo.processInfo.environment["NOX_FRIO"] == nil { isl.warm(); try? await Task.sleep(for: .milliseconds(600)) }
+            for i in 0..<10 {
+                try? await Task.sleep(for: .milliseconds(700 + i * 13))
+                let r = isl.rect; worst = 0; opened = .distantPast
+                let t0 = Date(); isl.fakeMouse = CGPoint(x: r.midX, y: r.maxY - 3); isl.moved(test: true)
+                try? await Task.sleep(for: .milliseconds(90)); stalls.append(worst * 1000); worst = 0
+                try? await Task.sleep(for: .milliseconds(710)); later.append(worst * 1000)
+                waits.append(opened == .distantPast ? -1 : opened.timeIntervalSince(t0) * 1000)
+                isl.fakeMouse = far; app.close()
+            }
+            func line(_ v: [Double]) -> String { v.map { String(format: "%.0f", $0) }.joined(separator: " ") + String(format: "  (media %.0f, peor %.0f)", v.reduce(0, +) / Double(v.count), v.max() ?? 0) }
+            print("de entrar a abrirse (ms): " + line(waits))
+            print("primer dibujo al abrir (ms): " + line(stalls))
+            // ¿Entrega macOS los movimientos del ratón? Se avisa de uno en el sitio exacto donde ya está el cursor: no se mueve.
+            let before = isl.heard
+            if let at = CGEvent(source: nil)?.location { for _ in 0..<3 { CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cghidEventTap); try? await Task.sleep(for: .milliseconds(60)) } }
+            try? await Task.sleep(for: .milliseconds(200))
+            print("movimientos del ratón recibidos: \(isl.heard - before) de 3 avisados (en total \(isl.heard))")
+            print("fotograma más largo del resto de la animación (ms): " + line(later))
+            watch.cancel(); exit(0)
+        }
     }
 }

@@ -435,7 +435,13 @@ final class NoxApp: ObservableObject {
         }
     }
     /// Sin decir nada, se queda el teclado salvo que lo de delante esté a pantalla completa; `true` es que lo has pedido tú (el atajo del chat).
-    func show(_ t: Tab, focus: Bool? = nil) { tab = t; toast = nil; open = true; Island.shared.mind(); if focus ?? !Island.shared.overFullScreen { Island.shared.focus() } }
+    func show(_ t: Tab, focus: Bool? = nil) {
+        tab = t; toast = nil; open = true
+        // Sin quedarse el teclado no hay nada que decidir ahora: lo de pantalla completa se mira aparte, sin frenar la apertura.
+        if focus == false { Island.shared.mindLater(); return }
+        let over = Island.shared.mind()
+        if focus ?? !over { Island.shared.focus() }
+    }
     func close() {
         // Dictando en el chat, cerrar también suelta el micrófono.
         if listening, !Dictation.shared.floating { Dictation.shared.finish() }

@@ -50,6 +50,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if CommandLine.arguments.contains("--termtest") { Dev.termtest(); return }
         if CommandLine.arguments.contains("--updatetest") { Dev.updatetest(); return }
         if CommandLine.arguments.contains("--soundinfo") { Dev.soundinfo(); return }
+        if CommandLine.arguments.contains("--hovertime") { Dev.hovertime(); return }
         if let i = CommandLine.arguments.firstIndex(of: "--pulltest"), CommandLine.arguments.count > i + 2 { Dev.pulltest(CommandLine.arguments[i + 1], CommandLine.arguments[i + 2]); return }
         if CommandLine.arguments.contains("--dictadotest") { Dev.reworktest(); return }
         if CommandLine.arguments.contains("--idiomas") { Task { let l = await Dictation.languages(); print("\(l.count) idiomas: " + l.map { "\($0.1) [\($0.0)]" }.joined(separator: ", ")); exit(0) }; RunLoop.main.run() }
